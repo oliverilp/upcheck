@@ -388,7 +388,7 @@ export class DynamoStore implements Store {
   }
 }
 
-/** Adds context in front of a failed call's error, like Go's fmt.Errorf("context: %w"). */
+/** Puts context in front of a failed call's error. */
 async function withContext<T>(context: string, call: Promise<T>): Promise<T> {
   try {
     return await call

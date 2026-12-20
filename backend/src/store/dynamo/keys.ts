@@ -9,7 +9,7 @@
 //   STATE     <id>                 checker state
 //   INC       <start unix>#<id>    incident, global copy
 
-import { NEVER, fromUnixSeconds, unixSeconds } from '../../domain/time.ts'
+import { fromUnixSeconds, unixSeconds } from '../../domain/time.ts'
 
 export const STATE_PK = 'STATE'
 export const INCIDENT_PK = 'INC'
@@ -19,10 +19,9 @@ export const HOUR_PREFIX = 'H#'
 export const DAY_PREFIX = 'D#'
 export const ENDPOINT_INCIDENT_PREFIX = 'I#'
 
-/** Unix seconds, zero-padded to 10 characters (like Go's %010d). */
+/** Unix seconds, zero-padded to 10 characters so that keys sort like the times they hold. */
 export function unix10(date: Date): string {
-  const seconds = unixSeconds(date)
-  return seconds < 0 ? `-${String(-seconds).padStart(9, '0')}` : String(seconds).padStart(10, '0')
+  return String(unixSeconds(date)).padStart(10, '0')
 }
 
 export const endpointPk = (endpointId: string): string => `EP#${endpointId}`
@@ -33,8 +32,7 @@ export const endpointIncidentSk = (start: Date): string => ENDPOINT_INCIDENT_PRE
 export const incidentSk = (start: Date, endpointId: string): string =>
   `${unix10(start)}#${endpointId}`
 
-/** Parses "<prefix><unix seconds>". A malformed key gives NEVER, like Go's zero time. */
+/** The time in a "<prefix><unix seconds>" sort key. */
 export function timeFromSk(sk: string, prefix: string): Date {
-  const digits = sk.slice(prefix.length)
-  return /^\d*$/.test(digits) ? fromUnixSeconds(Number(digits)) : NEVER
+  return fromUnixSeconds(Number(sk.slice(prefix.length)))
 }

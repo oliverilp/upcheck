@@ -1,5 +1,6 @@
-import { formatGoDuration } from '../common/go-duration.ts'
-import { HTTP_STATUS_TEXT } from './http-status-text.ts'
+import { STATUS_CODES } from 'node:http'
+
+import { formatDuration } from '../common/duration.ts'
 
 /**
  * Why a check failed, in fixed words. Incident reasons are public (/api/incidents and alerts), and
@@ -28,13 +29,13 @@ export const FailureReason = {
 
 /** The reason for an unexpected status code, e.g. "HTTP 502 Bad Gateway" or "HTTP 599". */
 export function statusReason(code: number): string {
-  const text = HTTP_STATUS_TEXT[code]
+  const text = STATUS_CODES[code]
   return text ? `HTTP ${code} ${text}` : `HTTP ${code}`
 }
 
-/** "Timed out after 2.5s": the elapsed time rounded like the Go backend does. */
+/** "Timed out after 2.5s", with the elapsed time rounded. */
 export function timeoutReason(elapsedMs: number): string {
-  return `Timed out after ${formatGoDuration(roundDurationMs(elapsedMs))}`
+  return `Timed out after ${formatDuration(roundDurationMs(elapsedMs))}`
 }
 
 /** Rounds to whole seconds, or to 100 ms under 10 s. */
@@ -43,7 +44,7 @@ export function roundDurationMs(ms: number): number {
   return Math.round(ms / step) * step
 }
 
-// Node and undici error codes, by reason. Checked in this order, like the Go backend's switch.
+// Node and undici error codes, by reason, checked in this order.
 const TIMEOUT_CODES = new Set([
   'ETIMEDOUT',
   'UND_ERR_CONNECT_TIMEOUT',

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  dayOf,
-  hourStart,
-  NEVER,
-  parseDay,
-  toRfc3339,
-  truncateToSecond,
-  unixSeconds,
-} from './time.ts'
+import { dayOf, hourStart, parseDay, toRfc3339, truncateToSecond } from './time.ts'
 
 describe('time helpers', () => {
   // 23:59:59 in Helsinki (UTC+2) is 21:59:59 UTC.
@@ -30,9 +22,7 @@ describe('time helpers', () => {
     expect(parseDay('20261220')).toBeNull()
   })
 
-  it('store "never" as Go stores its zero time', () => {
-    expect(unixSeconds(NEVER)).toBe(-62_135_596_800)
-    expect(toRfc3339(NEVER)).toBe('0001-01-01T00:00:00Z')
+  it('round before 1970 too', () => {
     expect(hourStart(new Date('1969-12-31T23:30:00Z'))).toEqual(new Date('1969-12-31T23:00:00Z'))
   })
 })

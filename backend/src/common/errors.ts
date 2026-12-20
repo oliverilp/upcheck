@@ -3,14 +3,14 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** An error whose message adds context in front of the cause's, like Go's fmt.Errorf("...: %w"). */
+/** An error whose message puts context in front of the cause's: "save state: Throttled". */
 export function wrapError(context: string, cause: unknown): Error {
   return new Error(`${context}: ${errorMessage(cause)}`, { cause })
 }
 
 /**
- * Joins errors into one, like Go's errors.Join: undefined when there are none, the error itself
- * when there is one, else an AggregateError whose message has one line per error.
+ * Joins errors into one: undefined when there are none, the error itself when there is one, else
+ * an AggregateError whose message has one line per error.
  */
 export function joinErrors(errors: readonly (Error | undefined)[]): Error | undefined {
   const present = errors.filter((error): error is Error => error !== undefined)

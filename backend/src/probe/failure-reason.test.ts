@@ -51,10 +51,9 @@ describe('failureReason', () => {
 })
 
 describe('statusReason', () => {
-  it("uses Go's reason phrases", () => {
+  it('adds the reason phrase when there is one', () => {
     expect(statusReason(502)).toBe('HTTP 502 Bad Gateway')
-    expect(statusReason(413)).toBe('HTTP 413 Request Entity Too Large')
-    expect(statusReason(418)).toBe("HTTP 418 I'm a teapot")
+    expect(statusReason(503)).toBe('HTTP 503 Service Unavailable')
     expect(statusReason(599)).toBe('HTTP 599')
   })
 })

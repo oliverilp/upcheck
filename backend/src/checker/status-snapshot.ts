@@ -2,7 +2,7 @@ import type { EndpointSummary, OverallStatus, StatusSnapshot } from '@upcheck/co
 
 import type { Endpoint } from '../config/app-config.ts'
 import { type State, newState } from '../domain/monitor.ts'
-import { isNever, toRfc3339 } from '../domain/time.ts'
+import { toRfc3339 } from '../domain/time.ts'
 
 /**
  * Makes status.json from the endpoints' states, in config order. An endpoint without a state is
@@ -24,7 +24,7 @@ export function buildSnapshot(
       group: endpoint.group,
       status: state.status,
       since,
-      lastCheckedAt: isNever(state.lastCheckedAt) ? since : toRfc3339(state.lastCheckedAt),
+      lastCheckedAt: state.lastCheckedAt ? toRfc3339(state.lastCheckedAt) : since,
       latencyMs: state.status === 'unknown' ? 0 : Math.trunc(state.lastLatencyMs),
       uptime24h: uptime24h.get(endpoint.id) ?? 0,
     }

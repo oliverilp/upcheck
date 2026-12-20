@@ -159,8 +159,8 @@ function normalizeState(state: State): State {
   return {
     ...state,
     since: truncateToSecond(state.since),
-    streakSince: truncateToSecond(state.streakSince),
-    lastCheckedAt: truncateToSecond(state.lastCheckedAt),
+    streakSince: state.streakSince && truncateToSecond(state.streakSince),
+    lastCheckedAt: state.lastCheckedAt && truncateToSecond(state.lastCheckedAt),
     lastLatencyMs: Math.trunc(state.lastLatencyMs),
   }
 }

@@ -30,7 +30,7 @@ describe('Environment', () => {
     expect(new Environment({ AWS_LAMBDA_RUNTIME_API: '127.0.0.1:9001' }).isLambda).toBe(true)
   })
 
-  it('applies the defaults of the Go backend', () => {
+  it('applies the defaults', () => {
     const empty = new Environment({ UPCHECK_TABLE: '' })
     expect(empty.tableName).toBe('upcheck')
     expect(empty.statusKey).toBe('status.json')

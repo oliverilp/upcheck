@@ -4,7 +4,6 @@ import { type Endpoint, AppConfig } from '../config/app-config.ts'
 import { Clock } from '../common/clock.ts'
 import { createLimiter } from '../common/concurrency.ts'
 import { joinErrors, wrapError } from '../common/errors.ts'
-import { encodeJson } from '../common/json.ts'
 import { evaluate } from '../domain/flap-protection.ts'
 import { type CheckResult, type State, type Transition, newState } from '../domain/monitor.ts'
 import { type Rollup, rollupOf, round4, sumRollups, uptimeOf } from '../domain/rollup.ts'
@@ -113,7 +112,7 @@ export class CheckerService {
       new Map(runs.flatMap((run, i) => uptime24h(run, writes[i]?.hour ?? null))),
       truncateToSecond(this.clock.now()),
     )
-    const publishError = await this.publisher.publish(encodeJson(snapshot), signal).then(
+    const publishError = await this.publisher.publish(JSON.stringify(snapshot), signal).then(
       () => undefined,
       (error: unknown) => wrapError('publish status.json', error),
     )

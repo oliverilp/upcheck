@@ -203,7 +203,7 @@ describe('HttpProber', () => {
     })
 
     it('reports plain HTTP spoken to a TLS port', async () => {
-      // Go's TLS server answers 400 here; Node's closes the connection.
+      // Node's TLS server closes the connection (other servers answer 400).
       const url = await serveTls((_, response) => response.end())
       expect(await probe(endpoint(url.replace('https:', 'http:')))).toMatchObject({
         ok: false,

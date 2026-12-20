@@ -1,5 +1,2 @@
-/**
- * Up to 5 attempts per AWS call ride out short throttling of the table's provisioned capacity
- * (the Go backend uses the same).
- */
+/** Up to 5 attempts per AWS call ride out short throttling of the table's provisioned capacity. */
 export const AWS_MAX_ATTEMPTS = 5

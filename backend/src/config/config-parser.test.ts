@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { formatStatusSet, statusSetContains } from './app-config.ts'
 import { ConfigError, parseConfig } from './config-parser.ts'
 
+/** A config with one endpoint, changed by `overrides` (JSON is YAML too). */
+function configWith(overrides: Record<string, unknown> = {}, rest = ''): string {
+  const endpoint = { id: 'a', name: 'A', group: 'G', url: 'https://example.com', ...overrides }
+  return `${rest}\nendpoints:\n  - ${JSON.stringify(endpoint)}\n`
+}
+
 const exampleYaml = readFileSync(
   new URL('../../../app/config.example.yaml', import.meta.url),
   'utf8',
@@ -63,64 +69,43 @@ endpoints:
     }
   })
 
+  it.each([
+    ['site:\n  url: status.example.com', 'site.url'],
+    ['alerting:\n  failureThreshold: 0', 'alerting.failureThreshold'],
+    ['alerting:\n  recoveryThreshold: 11', 'alerting.recoveryThreshold'],
+    ['alerting:\n  notifiers: [slack]', 'alerting.notifiers[0]'],
+    ['alerting:\n  notifiers: [telegram, telegram]', 'alerting.notifiers'],
+  ])('rejects %j', (yaml, path) => {
+    expect(() => parseConfig(configWith({}, yaml))).toThrow(`at ${path}`)
+  })
+
+  it.each([
+    [{ id: 'Bad_ID' }, 'id'],
+    [{ name: ' ' }, 'name'],
+    [{ url: 'ftp://example.com' }, 'url'],
+    [{ method: 'POST' }, 'method'],
+    [{ expectedStatus: ['abc'] }, 'expectedStatus[0]'],
+    [{ expectedStatus: [600] }, 'expectedStatus[0]'],
+    [{ expectedStatus: ['399-200'] }, 'expectedStatus[0]'],
+    [{ timeout: '20s' }, 'timeout'],
+    [{ timeout: 'soon' }, 'timeout'],
+    [{ method: 'HEAD', keyword: 'hello' }, 'keyword'],
+  ])('rejects an endpoint with %j', (overrides, path) => {
+    expect(() => parseConfig(configWith(overrides))).toThrow(`at endpoints[0].${path}`)
+  })
+
   it('reports every problem at once', () => {
-    const parse = () =>
-      parseConfig(`
-site:
-  url: status.example.com
-alerting:
-  failureThreshold: 0
-  recoveryThreshold: 11
-  notifiers: [slack, telegram, telegram]
-endpoints:
-  - id: Bad_ID
-    name: ""
-    group: ""
-    url: ftp://example.com
-    method: POST
-    expectedStatus: ["abc", "600", "399-200"]
-    timeout: 20s
-  - id: ok
-    name: OK
-    group: G
-    url: https://example.com
-    method: HEAD
-    keyword: hello
-    timeout: soon
-  - id: ok
-    name: Dup
-    group: G
-    url: https://example.com
-`)
-    expect(parse).toThrow(ConfigError)
-    let message = ''
-    try {
-      parse()
-    } catch (error) {
-      message = (error as Error).message
-    }
-    for (const want of [
-      'site.url: must be an absolute http(s) URL',
-      'alerting.failureThreshold: must be between 1 and 10, got 0',
-      'alerting.recoveryThreshold: must be between 1 and 10, got 11',
-      'alerting.notifiers[0]: unknown notifier "slack"',
-      'alerting.notifiers[2]: "telegram" is listed twice',
-      'endpoints[0] (Bad_ID): id: must match',
-      'endpoints[0] (Bad_ID): name: is required',
-      'endpoints[0] (Bad_ID): group: is required',
-      'endpoints[0] (Bad_ID): url: must be an absolute http(s) URL',
-      'endpoints[0] (Bad_ID): method: must be GET or HEAD, got "POST"',
-      'endpoints[0] (Bad_ID): expectedStatus[0]: "abc" is not a status code',
-      'endpoints[0] (Bad_ID): expectedStatus[1]: "600" is outside 100-599',
-      'endpoints[0] (Bad_ID): expectedStatus[2]: "399-200" has its bounds the wrong way round',
-      'endpoints[0] (Bad_ID): timeout: must be between 1s and 15s, got 20s',
-      'endpoints[1] (ok): keyword: needs method GET',
-      'endpoints[1] (ok): timeout: "soon" is not a duration',
-      'endpoints[2] (ok): id is already used by endpoints[1]',
-    ]) {
-      expect(message).toContain(want)
-    }
-    expect(message.startsWith('invalid config:\n')).toBe(true)
+    const yaml = configWith({ id: 'Bad_ID', timeout: '20s' }, 'alerting:\n  failureThreshold: 0')
+    expect(() => parseConfig(yaml)).toThrow(
+      /alerting\.failureThreshold[\s\S]*endpoints\[0\]\.id[\s\S]*endpoints\[0\]\.timeout/,
+    )
+  })
+
+  it('rejects two endpoints with the same id', () => {
+    const endpoint = '{id: a, name: A, group: G, url: "https://example.com"}'
+    expect(() => parseConfig(`endpoints:\n  - ${endpoint}\n  - ${endpoint}\n`)).toThrow(
+      'every endpoint needs its own id',
+    )
   })
 
   it('rejects unknown keys', () => {

@@ -5,8 +5,8 @@ export interface ListenAddress {
 }
 
 /**
- * Reads a Go-style listen address (UPCHECK_API_ADDR): ":8080" (every interface), "127.0.0.1:8080"
- * or "[::1]:8080".
+ * Reads a listen address (UPCHECK_API_ADDR): ":8080" (every interface), "127.0.0.1:8080" or
+ * "[::1]:8080".
  */
 export function parseListenAddress(addr: string): ListenAddress {
   const colon = addr.lastIndexOf(':')

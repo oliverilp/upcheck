@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-/** The configuration both backends embed: your endpoints (gitignored). */
+/** The configuration: your endpoints (gitignored). */
 export const CONFIG_FILE = fileURLToPath(new URL('../../app/config.yaml', import.meta.url))
 
 const MODULE_ID = 'virtual:upcheck-config'
 const RESOLVED_ID = `\0${MODULE_ID}`
 
 /**
- * Embeds app/config.yaml into the bundle at build time, like Go's `go:embed`: the module
+ * Embeds app/config.yaml into the bundle at build time: the module
  * `virtual:upcheck-config` exports the file's text, or null when it doesn't exist, so a fresh
  * clone still builds and the programs fail at startup with a helpful message instead.
  *

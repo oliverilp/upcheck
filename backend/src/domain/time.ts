@@ -6,16 +6,6 @@ export const MINUTE_MS = 60 * SECOND_MS
 export const HOUR_MS = 60 * MINUTE_MS
 export const DAY_MS = 24 * HOUR_MS
 
-/**
- * "Never": Go's zero time, 0001-01-01T00:00:00Z. A state that was never checked has this as its
- * last check, and both backends store it the same way (Unix -62135596800).
- */
-export const NEVER = new Date(-62_135_596_800_000)
-
-export function isNever(date: Date): boolean {
-  return date.getTime() === NEVER.getTime()
-}
-
 /** Seconds since the Unix epoch, rounded down. */
 export function unixSeconds(date: Date): number {
   return Math.floor(date.getTime() / SECOND_MS)

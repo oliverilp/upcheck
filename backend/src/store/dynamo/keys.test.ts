@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CheckResult, Incident, State } from '../../domain/monitor.ts'
-import { DAY_MS, HOUR_MS, NEVER, addMs, fromUnixSeconds } from '../../domain/time.ts'
+import { DAY_MS, HOUR_MS, addMs, fromUnixSeconds } from '../../domain/time.ts'
 import {
   fromCheckItem,
   fromIncidentItem,
@@ -24,7 +24,7 @@ import {
 const t0 = new Date('2026-12-20T10:00:00Z')
 
 describe('keys', () => {
-  it('match the Go backend', () => {
+  it('follow the table layout', () => {
     expect(endpointPk('immich')).toBe('EP#immich')
     expect(checkSk(t0)).toBe('C#1797760800')
     expect(hourSk(t0)).toBe('H#1797760800')
@@ -47,9 +47,8 @@ describe('keys', () => {
     expect(byKey).toEqual(byTime)
   })
 
-  it('give back their time, or NEVER when malformed', () => {
+  it('give back their time', () => {
     expect(timeFromSk('H#1797760800', HOUR_PREFIX)).toEqual(t0)
-    expect(timeFromSk('H#17977x', HOUR_PREFIX)).toEqual(NEVER)
   })
 })
 
@@ -96,20 +95,20 @@ describe('items', () => {
     expect(fromStateItem(toStateItem(state))).toEqual(state)
   })
 
-  it('round-trip a never-checked state as Go zero time', () => {
+  it('round-trip a never-checked state, leaving out its check times', () => {
     const item = toStateItem({
       endpointId: 'a',
       status: 'unknown',
       since: t0,
       lastOk: false,
       streak: 0,
-      streakSince: NEVER,
-      lastCheckedAt: NEVER,
+      streakSince: null,
+      lastCheckedAt: null,
       lastLatencyMs: 0,
       lastReason: '',
     })
-    expect(item.lastCheckedAt).toBe(-62_135_596_800)
-    expect(fromStateItem(item).lastCheckedAt).toEqual(NEVER)
+    expect(item.lastCheckedAt).toBeUndefined()
+    expect(fromStateItem(item).lastCheckedAt).toBeNull()
   })
 
   it('make two copies of an incident', () => {
@@ -128,11 +127,5 @@ describe('items', () => {
     ])
     expect(fromIncidentItem(global)).toEqual(incident)
     expect(fromIncidentItem(perEndpoint)).toEqual(incident)
-  })
-
-  it('reject an attribute of the wrong type', () => {
-    expect(() => fromStateItem({ SK: 'a', streak: '3' })).toThrow(
-      'decode state: attribute streak is a string, want a number',
-    )
   })
 })

@@ -1,6 +1,6 @@
 // The item shapes of the table and the conversions to and from the domain types. Times are Unix
-// seconds and latencies whole milliseconds. Attribute names match the Go backend exactly, since
-// both read and write the same table.
+// seconds and latencies whole milliseconds. Items are only ever written by the to*Item functions,
+// so the from*Item functions read them as those shapes.
 
 import type { CheckResult, Incident, State, Status } from '../../domain/monitor.ts'
 import type { Rollup } from '../../domain/rollup.ts'
@@ -44,12 +44,14 @@ export interface RollupItem extends Item {
 export interface StateItem extends Item {
   PK: string
   SK: string
-  status: string
+  status: Status
   since: number
   lastOk: boolean
   streak: number
-  streakSince: number
-  lastCheckedAt: number
+  /** Left out until the first check. */
+  streakSince?: number
+  /** Left out until the first check. */
+  lastCheckedAt?: number
   lastLatencyMs: number
   lastReason?: string
 }
@@ -76,24 +78,20 @@ export function toCheckItem(result: CheckResult): CheckItem {
 }
 
 export function fromCheckItem(item: Item, endpointId: string): CheckResult {
-  const read = reader(item, 'check')
+  const check = item as CheckItem
   return {
     endpointId,
-    at: timeFromSk(read.string('SK'), CHECK_PREFIX),
-    ok: read.boolean('ok'),
-    latencyMs: read.number('latencyMs'),
-    statusCode: read.number('statusCode'),
-    reason: read.string('error'),
+    at: timeFromSk(check.SK, CHECK_PREFIX),
+    ok: check.ok,
+    latencyMs: check.latencyMs,
+    statusCode: check.statusCode,
+    reason: check.error ?? '',
   }
 }
 
 export function fromRollupItem(item: Item): Rollup {
-  const read = reader(item, 'rollup')
-  return {
-    total: read.number('total'),
-    up: read.number('upCount'),
-    latencySumMs: read.number('latencySumMs'),
-  }
+  const rollup = item as RollupItem
+  return { total: rollup.total, up: rollup.upCount, latencySumMs: rollup.latencySumMs }
 }
 
 export function toStateItem(state: State): StateItem {
@@ -104,25 +102,25 @@ export function toStateItem(state: State): StateItem {
     since: unixSeconds(state.since),
     lastOk: state.lastOk,
     streak: state.streak,
-    streakSince: unixSeconds(state.streakSince),
-    lastCheckedAt: unixSeconds(state.lastCheckedAt),
+    streakSince: state.streakSince ? unixSeconds(state.streakSince) : undefined,
+    lastCheckedAt: state.lastCheckedAt ? unixSeconds(state.lastCheckedAt) : undefined,
     lastLatencyMs: Math.trunc(state.lastLatencyMs),
     lastReason: state.lastReason || undefined,
   }
 }
 
 export function fromStateItem(item: Item): State {
-  const read = reader(item, 'state')
+  const state = item as StateItem
   return {
-    endpointId: read.string('SK'),
-    status: read.string('status') as Status,
-    since: fromUnixSeconds(read.number('since')),
-    lastOk: read.boolean('lastOk'),
-    streak: read.number('streak'),
-    streakSince: fromUnixSeconds(read.number('streakSince')),
-    lastCheckedAt: fromUnixSeconds(read.number('lastCheckedAt')),
-    lastLatencyMs: read.number('lastLatencyMs'),
-    lastReason: read.string('lastReason'),
+    endpointId: state.SK,
+    status: state.status,
+    since: fromUnixSeconds(state.since),
+    lastOk: state.lastOk,
+    streak: state.streak,
+    streakSince: optionalTime(state.streakSince),
+    lastCheckedAt: optionalTime(state.lastCheckedAt),
+    lastLatencyMs: state.lastLatencyMs,
+    lastReason: state.lastReason ?? '',
   }
 }
 
@@ -147,35 +145,15 @@ export function toIncidentItems(
 }
 
 export function fromIncidentItem(item: Item): Incident {
-  const read = reader(item, 'incident')
-  const endedAt = read.optionalNumber('endedAt')
+  const incident = item as IncidentItem
   return {
-    endpointId: read.string('endpointId'),
-    startedAt: fromUnixSeconds(read.number('startedAt')),
-    endedAt: endedAt === undefined ? null : fromUnixSeconds(endedAt),
-    reason: read.string('reason'),
+    endpointId: incident.endpointId,
+    startedAt: fromUnixSeconds(incident.startedAt),
+    endedAt: optionalTime(incident.endedAt),
+    reason: incident.reason,
   }
 }
 
-/**
- * Reads typed attributes from an item. Like Go's attributevalue.UnmarshalMap, a missing attribute
- * gives the zero value, and an attribute of the wrong type is an error.
- */
-function reader(item: Item, kind: string) {
-  const typed = <T>(name: string, type: string, zero: T): T => {
-    const value = item[name]
-    if (value === undefined) {
-      return zero
-    }
-    if (typeof value !== type) {
-      throw new Error(`decode ${kind}: attribute ${name} is a ${typeof value}, want a ${type}`)
-    }
-    return value as T
-  }
-  return {
-    string: (name: string) => typed(name, 'string', ''),
-    number: (name: string) => typed(name, 'number', 0),
-    boolean: (name: string) => typed(name, 'boolean', false),
-    optionalNumber: (name: string) => typed<number | undefined>(name, 'number', undefined),
-  }
+function optionalTime(seconds: number | undefined): Date | null {
+  return seconds === undefined ? null : fromUnixSeconds(seconds)
 }

@@ -17,7 +17,7 @@ export interface Evaluation {
  */
 export function evaluate(prev: State, result: CheckResult, thresholds: Thresholds): Evaluation {
   const continuesStreak = prev.streak > 0 && prev.lastOk === result.ok
-  const streakSince = continuesStreak ? prev.streakSince : result.at
+  const streakSince = (continuesStreak ? prev.streakSince : null) ?? result.at
   const next: State = {
     ...prev,
     endpointId: result.endpointId,

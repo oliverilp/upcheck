@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { CheckerModule } from '../checker/checker.module.ts'
 import { CheckerService } from '../checker/checker.service.ts'
 import { errorMessage } from '../common/errors.ts'
-import { formatGoDuration, parseGoDuration } from '../common/go-duration.ts'
+import { formatDuration, parseDuration } from '../common/duration.ts'
 import { JsonLogger } from '../common/json-logger.ts'
 import { AppConfig } from '../config/app-config.ts'
 import { loadEmbeddedConfig } from '../config/embedded-config.ts'
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
       'allow-remote-aws': { type: 'boolean', default: false },
     },
   })
-  const intervalMs = parseGoDuration(values.interval)
+  const intervalMs = parseDuration(values.interval)
   if (intervalMs === null) {
     throw new Error(
       `invalid value ${JSON.stringify(values.interval)} for --interval: not a duration like 1m`,
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   process.on('SIGTERM', onSignal)
 
   logger.log('checker started', {
-    interval: formatGoDuration(intervalMs),
+    interval: formatDuration(intervalMs),
     endpoints: config.endpoints.length,
   })
   while (!stopping.signal.aborted) {

@@ -16,7 +16,7 @@ import { SeededRandom, fnv1a64 } from './seeded-random.ts'
 // Believable fake history for local development, so the status page has something to show before
 // the checker has run for a year. It simulates one check per minute for every configured endpoint
 // and runs the results through the real flap protection, so incidents, rollups and raw checks agree
-// with each other. The data has the same shape as the Go backend's seed, not the same numbers.
+// with each other.
 
 /** How far back each kind of record goes. They cover every API range. */
 export const RAW_SPAN_MS = DAY_MS

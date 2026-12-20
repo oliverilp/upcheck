@@ -11,8 +11,8 @@ export const ENV = {
 } as const
 
 /**
- * Typed access to the environment variables, with the same defaults as the Go backend. An empty
- * variable counts as unset. Inject it rather than reading process.env, so tests can pass their own.
+ * Typed access to the environment variables, with their defaults. An empty variable counts as
+ * unset. Inject it rather than reading process.env, so tests can pass their own.
  */
 export class Environment {
   constructor(private readonly vars: Readonly<Record<string, string | undefined>> = process.env) {}
@@ -42,7 +42,7 @@ export class Environment {
     return this.get(ENV.ssmPrefix) ?? '/upcheck/'
   }
 
-  /** Where the local API listens, Go style: ":8080" or "127.0.0.1:8080". */
+  /** Where the local API listens: ":8080" (every interface) or "127.0.0.1:8080". */
   get apiAddr(): string {
     return this.get(ENV.apiAddr) ?? ':8080'
   }

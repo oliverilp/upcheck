@@ -1,7 +1,5 @@
 import type { EndpointStatus } from '@upcheck/contract'
 
-import { NEVER } from './time.ts'
-
 // The domain types of upcheck: what a check found, what the checker remembers about an endpoint
 // between runs, and the status changes that open and close incidents.
 
@@ -34,8 +32,10 @@ export interface State {
   /** lastOk, streak and streakSince describe the current run of identical outcomes. */
   readonly lastOk: boolean
   readonly streak: number
-  readonly streakSince: Date
-  readonly lastCheckedAt: Date
+  /** null until the first check. */
+  readonly streakSince: Date | null
+  /** null until the first check. */
+  readonly lastCheckedAt: Date | null
   readonly lastLatencyMs: number
   /** The reason of the latest check ('' when it passed). */
   readonly lastReason: string
@@ -49,8 +49,8 @@ export function newState(endpointId: string, at: Date): State {
     since: at,
     lastOk: false,
     streak: 0,
-    streakSince: NEVER,
-    lastCheckedAt: NEVER,
+    streakSince: null,
+    lastCheckedAt: null,
     lastLatencyMs: 0,
     lastReason: '',
   }
