@@ -1,0 +1,11 @@
+# tygo: generates the frontend's API types from the Go contract. Run `task types`.
+packages:
+  - path: github.com/oliverilp/upcheck/app/internal/contract
+    output_path: ../web/src/api/types.ts
+    enum_style: union
+    # doc.go holds the package comment and Go-only helpers.
+    exclude_files: [doc.go]
+    type_mappings:
+      time.Time: 'string /* RFC3339 */'
+    frontmatter: |
+      // Source: app/internal/contract. Regenerate with `task types` after changing the Go structs.

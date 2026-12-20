@@ -1,0 +1,21 @@
+# Local secrets and your monitored endpoints (copy the committed examples)
+.env
+app/config.yaml
+
+# Build output
+app/dist/
+
+# Task runner cache
+.task/
+
+# Test output
+coverage.out
+*.coverprofile
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# web/ has its own .gitignore (it ignores web/public/status.json, written by the local checker)

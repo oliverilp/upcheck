@@ -1,0 +1,22 @@
+# Local development: DynamoDB Local on http://localhost:8000.
+# -sharedDb keeps one database regardless of the access key and region the client uses.
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.0
+    command: ['-jar', 'DynamoDBLocal.jar', '-sharedDb', '-dbPath', '/home/dynamodblocal/data']
+    working_dir: /home/dynamodblocal
+    # The named volume is created root-owned, so the default dynamodblocal user can't write to it.
+    user: root
+    ports:
+      - '8000:8000'
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+    healthcheck:
+      # Any HTTP answer (DynamoDB Local returns 400 to a bare GET) means it is up.
+      test: ['CMD-SHELL', 'curl -s -o /dev/null http://localhost:8000 || exit 1']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  dynamodb-data:
