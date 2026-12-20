@@ -1,21 +1,15 @@
 # Local secrets and your monitored endpoints (copy the committed examples)
 .env
-app/config.yaml
 backend/config.yaml
 
 # Dependencies (one pnpm workspace at the root)
 node_modules/
 
 # Build output
-app/dist/
 backend/dist/
 
 # Task runner cache
 .task/
-
-# Test output
-coverage.out
-*.coverprofile
 
 # OS and editors
 .DS_Store

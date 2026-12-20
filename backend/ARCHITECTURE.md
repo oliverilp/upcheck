@@ -2,9 +2,7 @@
 
 The TypeScript backend is two programs, the **checker** and the read-only **API**, plus a
 dev setup tool. Each one runs as an AWS Lambda function in production and as a plain Node
-process locally. It replaces the Go backend in `app/`, which stays for reference: the
-features, `status.json` and the DynamoDB table layout are the same, but it doesn't copy
-Go's wire-level details (JSON escaping, duration syntax, error message formats).
+process locally.
 
 The style is functional:
 

@@ -11,7 +11,7 @@ coverage
 *.local
 *.tsbuildinfo
 
-# Written by the local checker (app/) in dev; never commit it
+# Written by the local checker (backend/) in dev; never commit it
 public/status.json
 
 # Editor directories and files

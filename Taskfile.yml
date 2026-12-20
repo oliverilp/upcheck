@@ -4,11 +4,6 @@ version: '3'
 # Local settings and secrets (gitignored). Missing until `task setup` copies .env.example.
 dotenv: ['.env']
 
-vars:
-  # Tools run with `go run pkg@version`, so they stay out of app/go.mod.
-  GOVULNCHECK_VERSION: v1.11.0
-  LAMBDA_FUNCS: api checker
-
 tasks:
   default:
     silent: true
@@ -16,10 +11,11 @@ tasks:
       - '{{.TASK_EXE}} --list'
 
   setup:
-    desc: 'First-time setup: config.yaml, .env, DynamoDB Local, table with TTL, seed data'
+    desc: 'First-time setup: backend/config.yaml, .env, pnpm install, DynamoDB Local, table with TTL, seed data'
     cmds:
-      - test -f app/config.yaml || cp app/config.example.yaml app/config.yaml
+      - test -f backend/config.yaml || cp backend/config.example.yaml backend/config.yaml
       - test -f .env || cp .env.example .env
+      - pnpm install
       - task: db:up
       # A new task process, so it loads the .env that may have just been created.
       - '{{.TASK_EXE}} db:seed'
@@ -36,169 +32,73 @@ tasks:
 
   db:seed:
     desc: Create the local table (with TTL) if needed and load fake history
-    dir: app
+    dir: backend
     cmds:
-      - go run ./cmd/devsetup --seed
+      - task: build
+      - node dist/local/devsetup.mjs --seed
 
   db:reset:
     desc: Delete and recreate the local table, then seed it
-    dir: app
+    dir: backend
     cmds:
-      - go run ./cmd/devsetup --reset --seed
-
-  dev:
-    desc: 'DynamoDB Local + API (UPCHECK_API_ADDR, default :8080) + checker every 15s (run `pnpm dev` in web/ too)'
-    cmds:
-      - task: db:up
-      - task: dev:both
-
-  dev:both:
-    internal: true
-    # deps run in parallel
-    deps: [dev:api, dev:checker]
-
-  dev:api:
-    desc: Run the API locally (UPCHECK_API_ADDR, default :8080)
-    dir: app
-    cmds:
-      - go run ./cmd/api
-
-  dev:checker:
-    desc: 'Run the checker locally (default --interval 15s; e.g. task dev:checker -- --once)'
-    dir: app
-    cmds:
-      - go run ./cmd/checker {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}--interval 15s{{end}}
-
-  test:
-    desc: Unit tests (no Docker needed)
-    dir: app
-    cmds:
-      - go test -race ./...
-
-  test:integration:
-    desc: Unit and integration tests; starts DynamoDB Local with testcontainers (needs Docker)
-    dir: app
-    cmds:
-      - go test -race -tags integration ./...
-
-  lint:
-    desc: golangci-lint v2 (install with `brew install golangci-lint`)
-    dir: app
-    preconditions:
-      - sh: command -v golangci-lint
-        msg: 'golangci-lint is not installed: brew install golangci-lint'
-    cmds:
-      - golangci-lint run ./...
-
-  vuln:
-    desc: govulncheck on the Go module
-    dir: app
-    cmds:
-      - go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...
+      - task: build
+      - node dist/local/devsetup.mjs --reset --seed
 
   build:
-    desc: Build the Lambda bootstraps (linux/arm64) into app/dist and print their SHA-256
-    dir: app
-    preconditions:
-      - sh: test -f config.yaml
-        msg: 'app/config.yaml is missing: copy app/config.example.yaml or run `task setup`'
-    env:
-      GOOS: linux
-      GOARCH: arm64
-      CGO_ENABLED: '0'
-    cmds:
-      - for: { var: LAMBDA_FUNCS }
-        cmd: go build -trimpath -buildvcs=false -tags lambda.norpc -ldflags="-s -w" -o dist/{{.ITEM}}/bootstrap ./cmd/{{.ITEM}}
-      - shasum -a 256 dist/*/bootstrap
-
-  # The TypeScript backend in backend/ (Hono + Lambda). It reads and writes the same table and
-  # status.json as the Go one, so the two are interchangeable while both exist.
-
-  be:setup:
-    desc: 'TypeScript backend first-time setup: backend/config.yaml, .env, DynamoDB Local, table with TTL, seed data'
-    cmds:
-      - test -f backend/config.yaml || cp backend/config.example.yaml backend/config.yaml
-      - test -f .env || cp .env.example .env
-      - task: db:up
-      - pnpm install
-      # A new task process, so it loads the .env that may have just been created.
-      - '{{.TASK_EXE}} be:db:seed'
-
-  be:build:
     desc: 'Build the Lambda bundles (backend/dist/{api,checker}/index.mjs, nodejs24.x arm64) and the local ones (backend/dist/local)'
     dir: backend
     preconditions:
       - sh: test -f config.yaml
-        msg: 'backend/config.yaml is missing: copy backend/config.example.yaml or run `task be:setup`'
+        msg: 'backend/config.yaml is missing: copy backend/config.example.yaml or run `task setup`'
     cmds:
       - pnpm build
       - shasum -a 256 dist/api/index.mjs dist/checker/index.mjs
 
-  be:db:seed:
-    desc: Create the local table (with TTL) if needed and load fake history, with the TypeScript backend
-    dir: backend
-    cmds:
-      - task: be:build
-      - node dist/local/devsetup.mjs --seed
-
-  be:db:reset:
-    desc: Delete and recreate the local table, then seed it, with the TypeScript backend
-    dir: backend
-    cmds:
-      - task: be:build
-      - node dist/local/devsetup.mjs --reset --seed
-
-  be:dev:
-    desc: 'DynamoDB Local + TypeScript API (UPCHECK_API_ADDR) + checker every 15s, rebuilt on change (run `pnpm dev` in web/ too)'
+  dev:
+    desc: 'DynamoDB Local + API (UPCHECK_API_ADDR, default :8080) + checker every 15s, rebuilt on change (run `pnpm dev` in web/ too)'
     cmds:
       - task: db:up
-      - task: be:build
-      - task: be:dev:all
+      - task: build
+      - task: dev:all
 
-  be:dev:all:
+  dev:all:
     internal: true
     # deps run in parallel
-    deps: [be:dev:watch, be:dev:api, be:dev:checker]
+    deps: [dev:watch, dev:api, dev:checker]
 
-  be:dev:watch:
+  dev:watch:
     internal: true
     dir: backend
     cmds:
       - pnpm exec tsdown --watch --no-clean --logLevel warn
 
-  be:dev:api:
-    desc: Run the TypeScript API locally (UPCHECK_API_ADDR, default :8080); restarts when its bundle changes
+  dev:api:
+    desc: Run the API locally (UPCHECK_API_ADDR, default :8080); restarts when its bundle changes
     dir: backend
     cmds:
       - node --enable-source-maps --watch-path=dist/local/api.mjs dist/local/api.mjs {{.CLI_ARGS}}
 
-  be:dev:checker:
-    desc: 'Run the TypeScript checker locally (default --interval 15s; e.g. task be:dev:checker -- --once)'
+  dev:checker:
+    desc: 'Run the checker locally (default --interval 15s; e.g. task dev:checker -- --once)'
     dir: backend
     cmds:
       - node --enable-source-maps --watch-path=dist/local/checker.mjs dist/local/checker.mjs {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}--interval 15s{{end}}
 
-  be:test:
-    desc: TypeScript backend unit tests (no Docker needed)
+  test:
+    desc: Backend unit tests (no Docker needed)
     dir: backend
     cmds:
       - pnpm test
 
-  be:test:integration:
-    desc: TypeScript backend unit and integration tests; starts DynamoDB Local with testcontainers (needs Docker)
+  test:integration:
+    desc: Backend unit and integration tests; starts DynamoDB Local with testcontainers (needs Docker)
     dir: backend
     cmds:
       - pnpm test:integration
 
-  be:check:
-    desc: Everything CI should run for the TypeScript backend and the contract (typecheck, lint, format, unit tests)
+  check:
+    desc: Everything CI should run (typecheck, lint, format, unit tests) for the contract, the backend and web
     cmds:
       - pnpm --filter @upcheck/contract check
       - pnpm --filter @upcheck/backend check
-
-  check:
-    desc: Everything CI should run for the backend (lint, unit tests, govulncheck)
-    cmds:
-      - task: lint
-      - task: test
-      - task: vuln
+      - pnpm --filter upcheck-web check

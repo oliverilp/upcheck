@@ -28,7 +28,7 @@ export default defineConfig([
   // Lambda (nodejs24.x, arm64): handler `index.handler` in each folder.
   bundle('src/main/api.lambda.ts', 'dist/api', 'index', { minify: true }),
   bundle('src/main/checker.lambda.ts', 'dist/checker', 'index', { minify: true }),
-  // Local processes, the equivalent of `go run`.
+  // Local processes (`task dev`, `task db:seed`), with source maps.
   bundle('src/main/api.local.ts', 'dist/local', 'api', { sourcemap: true, clean: false }),
   bundle('src/main/checker.local.ts', 'dist/local', 'checker', { sourcemap: true, clean: false }),
   bundle('src/main/devsetup.ts', 'dist/local', 'devsetup', { sourcemap: true, clean: false }),
