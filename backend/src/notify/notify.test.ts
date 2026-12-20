@@ -214,9 +214,55 @@ describe('combineNotifiers', () => {
     const error = await combineNotifiers([stuck.notifier], 100)
       .notify(down)
       .catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(AggregateError)
-    expect((error as AggregateError).errors[0]).toHaveProperty('name', 'TimeoutError')
+    expect(error).toBeInstanceOf(NotifierError)
+    expect((error as NotifierError).timedOut).toBe(true)
     expect(performance.now() - begin).toBeLessThan(1000)
+  })
+
+  it('asks for the longest Retry-After', async () => {
+    const limited = (retryAfterMs: number) =>
+      recorder({ error: new NotifierError('HTTP 429', { retryAfterMs }) }).notifier
+    const error = await combineNotifiers([limited(1000), recorder().notifier, limited(3000)])
+      .notify(down)
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(NotifierError)
+    expect((error as NotifierError).retryAfterMs).toBe(3000)
+  })
+})
+
+describe('rate limits and cancelling', () => {
+  it.each([
+    ['the Retry-After header', { 'retry-after': '2' }, '{"ok":false}', 2000],
+    ["Telegram's retry_after", {}, '{"ok":false,"parameters":{"retry_after":5}}', 5000],
+    ["Discord's retry_after", {}, '{"message":"limited","retry_after":0.64}', 640],
+  ])('reads the wait from %s', async (_, headers, body, want) => {
+    const url = await server((_req, res) => res.writeHead(429, headers).end(body))
+    const error = await createDiscordNotifier({ webhookUrl: `${url}/hook`, fetch })
+      .notify(down)
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(NotifierError)
+    expect((error as NotifierError).retryAfterMs).toBe(want)
+  })
+
+  it('has no wait for other failures', async () => {
+    const url = await server((_req, res) => res.writeHead(503, { 'retry-after': '2' }).end())
+    const error = await createDiscordNotifier({ webhookUrl: `${url}/hook`, fetch })
+      .notify(down)
+      .catch((e: unknown) => e)
+    expect((error as NotifierError).retryAfterMs).toBeUndefined()
+  })
+
+  it('says cancelled, not timed out, when the caller cancels', async () => {
+    const url = await server(() => undefined) // never answers
+    const controller = new AbortController()
+    const sent = createDiscordNotifier({ webhookUrl: `${url}/hook`, fetch }).notify(
+      down,
+      controller.signal,
+    )
+    controller.abort()
+    const error = await sent.catch((e: unknown) => e)
+    expect(String(error)).toContain('send: cancelled')
+    expect((error as NotifierError).timedOut).toBe(false)
   })
 })
 

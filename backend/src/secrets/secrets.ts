@@ -22,11 +22,15 @@ export function secretEnvName(key: SecretKey): string {
   return key.toUpperCase().replaceAll('-', '_')
 }
 
+/** The secrets each notifier needs. A new notifier name doesn't compile until it is listed. */
+export const NOTIFIER_SECRETS: Record<NotifierName, readonly SecretKey[]> = {
+  telegram: ['telegram-bot-token', 'telegram-chat-id'],
+  discord: ['discord-webhook-url'],
+}
+
 /** The secrets the enabled notifiers need. */
 export function secretKeysFor(notifiers: readonly NotifierName[]): SecretKey[] {
-  return notifiers.flatMap((name): SecretKey[] =>
-    name === 'telegram' ? ['telegram-bot-token', 'telegram-chat-id'] : ['discord-webhook-url'],
-  )
+  return notifiers.flatMap((name) => NOTIFIER_SECRETS[name])
 }
 
 /** Secrets from environment variables (a local .env). The composition root passes process.env. */

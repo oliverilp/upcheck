@@ -1,5 +1,5 @@
 import type { NotifierName } from '../config/index.ts'
-import type { SecretKey, Secrets } from '../secrets/index.ts'
+import { NOTIFIER_SECRETS, type SecretKey, type Secrets } from '../secrets/index.ts'
 import { errorMessage, joinErrors, type Logger } from '../shared/index.ts'
 
 import { alertText, type Alert } from './alert.ts'
@@ -12,17 +12,26 @@ export type Notifier = {
 /** How long each notifier may take to deliver one alert. */
 export const NOTIFY_TIMEOUT_MS = 5000
 
+/** What else is known about a failed send. */
+export type SendFailure = {
+  /** It failed because its time ran out. */
+  timedOut?: boolean | undefined
+  /** The service rate-limited it (HTTP 429) and asked to wait this long before retrying. */
+  retryAfterMs?: number | undefined
+}
+
 /**
  * A notifier failed. The message never contains a credential: the Telegram token is part
  * of the request URL and the Discord webhook URL is the credential.
  */
 export class NotifierError extends Error {
   override name = 'NotifierError'
-  /** Whether it failed because its time ran out. */
   readonly timedOut: boolean
-  constructor(message: string, timedOut = false) {
+  readonly retryAfterMs: number | undefined
+  constructor(message: string, failure: SendFailure = {}) {
     super(message)
-    this.timedOut = timedOut
+    this.timedOut = failure.timedOut ?? false
+    this.retryAfterMs = failure.retryAfterMs
   }
 }
 
@@ -43,7 +52,8 @@ export function createLogNotifier(logger: Logger): Notifier {
 
 /**
  * Sends every alert through several notifiers at once, each with its own timeout. One
- * failing doesn't stop the others; the failures are joined.
+ * failing doesn't stop the others; the failures are joined into one NotifierError that
+ * asks for the longest Retry-After any of them got.
  */
 export function combineNotifiers(
   notifiers: readonly Notifier[],
@@ -58,7 +68,16 @@ export function combineNotifiers(
         }),
       )
       const failures = results.flatMap((r) => (r.status === 'rejected' ? [asError(r.reason)] : []))
-      if (failures.length > 0) throw joinErrors(failures)
+      if (failures.length === 0) return
+      const waits = failures.flatMap((e) =>
+        e instanceof NotifierError && e.retryAfterMs !== undefined ? [e.retryAfterMs] : [],
+      )
+      throw new NotifierError(joinErrors(failures).message, {
+        timedOut: failures.some(
+          (e) => (e instanceof NotifierError && e.timedOut) || e.name === 'TimeoutError',
+        ),
+        retryAfterMs: waits.length > 0 ? Math.max(...waits) : undefined,
+      })
     },
   }
 }
@@ -103,7 +122,8 @@ export function createDiscordNotifier(deps: HttpNotifierDeps & { webhookUrl: str
 }
 
 /**
- * Builds the notifiers named in alerting.notifiers with their secrets. It returns the ones it could build together with what went wrong for the others.
+ * Builds the notifiers named in alerting.notifiers with their secrets. It returns the ones
+ * it could build together with what went wrong for the others.
  */
 export function notifiersFromConfig(
   names: readonly NotifierName[],
@@ -114,22 +134,27 @@ export function notifiersFromConfig(
   const errors: Error[] = []
   for (const name of names) {
     try {
-      if (name === 'telegram') {
-        const [token = '', chatId = ''] = getAll(secrets, [
-          'telegram-bot-token',
-          'telegram-chat-id',
-        ])
-        notifiers.push(createTelegramNotifier({ ...deps, token, chatId }))
-      } else {
-        notifiers.push(
-          createDiscordNotifier({ ...deps, webhookUrl: secrets.get('discord-webhook-url') }),
-        )
-      }
+      notifiers.push(buildNotifier(name, secrets, deps))
     } catch (error) {
       errors.push(new Error(`${name}: ${errorMessage(error)}`, { cause: error }))
     }
   }
   return { notifiers, error: errors.length > 0 ? joinErrors(errors) : undefined }
+}
+
+/** One notifier. A new name in NOTIFIER_NAMES doesn't compile until it has a case here. */
+function buildNotifier(name: NotifierName, secrets: Secrets, deps: HttpNotifierDeps): Notifier {
+  const [first = '', second = ''] = getAll(secrets, NOTIFIER_SECRETS[name])
+  switch (name) {
+    case 'telegram':
+      return createTelegramNotifier({ ...deps, token: first, chatId: second })
+    case 'discord':
+      return createDiscordNotifier({ ...deps, webhookUrl: first })
+    default: {
+      const unknown: never = name
+      throw new Error(`no notifier named ${String(unknown)}`)
+    }
+  }
 }
 
 /** Reads several secrets, reporting every missing one at once. */
@@ -147,7 +172,10 @@ function getAll(secrets: Secrets, keys: readonly SecretKey[]): string[] {
   return values
 }
 
-/** Posts JSON and fails on any non-2xx status with the status and the start of the body. */
+/**
+ * Posts JSON and fails on any non-2xx status with the status and the start of the body. A
+ * 429 carries the wait the service asked for.
+ */
 async function post(
   send: typeof fetch,
   url: string,
@@ -163,19 +191,39 @@ async function post(
       signal: signal ?? null,
     })
   } catch (error) {
-    if (signal?.aborted) throw new SendTimeoutError()
-    throw new Error(`send: ${describeFetchError(error)}`)
+    if (signal?.aborted) {
+      const timedOut = signal.reason instanceof Error && signal.reason.name === 'TimeoutError'
+      throw new SendError(timedOut ? 'send: timed out' : 'send: cancelled', { timedOut })
+    }
+    throw new SendError(`send: ${describeFetchError(error)}`)
   }
   if (response.ok) {
     await response.body?.cancel()
     return
   }
   const text = await response.text().catch(() => '')
-  throw new Error(`HTTP ${response.status}: ${text.slice(0, 300).trim()}`)
+  throw new SendError(`HTTP ${response.status}: ${text.slice(0, 300).trim()}`, {
+    retryAfterMs: response.status === 429 ? retryAfterMs(response, text) : undefined,
+  })
 }
 
-class SendTimeoutError extends Error {
-  override message = 'send: context deadline exceeded'
+class SendError extends Error {
+  readonly failure: SendFailure
+  constructor(message: string, failure: SendFailure = {}) {
+    super(message)
+    this.failure = failure
+  }
+}
+
+/**
+ * The wait a 429 asks for: the Retry-After header in seconds, else `retry_after` in the
+ * JSON body (Telegram's `parameters.retry_after`, Discord's `retry_after`).
+ */
+function retryAfterMs(response: Response, body: string): number | undefined {
+  const seconds =
+    /^\d+(\.\d+)?$/.exec(response.headers.get('retry-after')?.trim() ?? '')?.[0] ??
+    /"retry_after"\s*:\s*(\d+(\.\d+)?)/.exec(body)?.[1]
+  return seconds === undefined ? undefined : Math.ceil(Number(seconds) * 1000)
 }
 
 /** What went wrong in fetch, from the error codes of its cause chain: never the URL. */
@@ -191,7 +239,7 @@ function redacted(name: string, error: unknown, secrets: readonly string[]): Not
   const message = secrets
     .filter((secret) => secret !== '')
     .reduce((text, secret) => text.replaceAll(secret, '[redacted]'), errorMessage(error))
-  return new NotifierError(`${name}: ${message}`, error instanceof SendTimeoutError)
+  return new NotifierError(`${name}: ${message}`, error instanceof SendError ? error.failure : {})
 }
 
 function asError(value: unknown): Error {
