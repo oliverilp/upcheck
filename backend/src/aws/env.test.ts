@@ -46,7 +46,7 @@ describe('envOr', () => {
 })
 
 describe('parseListenAddr', () => {
-  it('reads Go-style addresses', () => {
+  it('reads host:port addresses', () => {
     expect(parseListenAddr(':8080')).toEqual({ hostname: undefined, port: 8080 })
     expect(parseListenAddr('127.0.0.1:8082')).toEqual({ hostname: '127.0.0.1', port: 8082 })
     expect(parseListenAddr('[::1]:8082')).toEqual({ hostname: '::1', port: 8082 })

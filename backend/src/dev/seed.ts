@@ -23,7 +23,7 @@ import {
 } from '../shared/index.ts'
 import type { Bulk, DatedRollup, TimedRollup } from '../store/index.ts'
 
-import { createRandom, fnv64a, type Random } from './random.ts'
+import { createRandom, hashSeed, type Random } from './random.ts'
 
 // Believable fake history for local development, so the status page has something to show
 // before the checker has run for a year. It simulates one check per minute for every
@@ -59,10 +59,10 @@ export function generateHistory(config: Config, nowSeconds: EpochSeconds): Bulk 
   const bulk: Bulk = { checks: [], hourly: new Map(), daily: new Map(), states: [], incidents: [] }
 
   for (const endpoint of config.endpoints) {
-    const seed = fnv64a(endpoint.id)
-    const random = createRandom(Number(seed & 0xffffffffn) ^ Number(seed >> 32n))
+    const seed = hashSeed(endpoint.id)
+    const random = createRandom(seed)
     const outages = makeOutages(random, first, now)
-    const baseMs = 30 + Number(seed % 250n)
+    const baseMs = 30 + (seed % 250)
 
     let state = newState(endpoint.id, first)
     const hourly = new Map<EpochSeconds, Rollup>()

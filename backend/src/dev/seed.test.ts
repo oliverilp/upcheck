@@ -4,7 +4,7 @@ import { parseConfig } from '../config/index.ts'
 import { rollupOf, sumRollups } from '../domain/index.ts'
 import { MINUTE, toRfc3339 } from '../shared/index.ts'
 
-import { fnv64a } from './random.ts'
+import { hashSeed } from './random.ts'
 import { DAILY_DAYS, generateHistory } from './index.ts'
 
 const now = Date.UTC(2026, 11, 20, 10, 17, 30) / 1000
@@ -49,8 +49,8 @@ describe('generateHistory', () => {
     expect(generateHistory(config, now)).toEqual(generateHistory(config, now))
   })
 
-  it("seeds each endpoint with Go's FNV-1a", () => {
-    expect(fnv64a('')).toBe(0xcbf29ce484222325n)
-    expect(fnv64a('a')).toBe(0xaf63dc4c8601ec8cn)
+  it('seeds each endpoint with FNV-1a', () => {
+    expect(hashSeed('')).toBe(0x811c9dc5)
+    expect(hashSeed('a')).toBe(0xe40c292c)
   })
 })

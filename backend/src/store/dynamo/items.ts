@@ -13,7 +13,7 @@ import {
   type Key,
 } from './keys.ts'
 
-// Item shapes, attribute for attribute as the Go version writes them. Times are Unix
+// Item shapes. Times are Unix
 // seconds and latencies whole milliseconds; optional attributes are left out when empty.
 
 export type CheckItem = Key & {

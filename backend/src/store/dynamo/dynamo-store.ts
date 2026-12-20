@@ -365,7 +365,7 @@ function isConditionFailure(error: unknown): boolean {
   )
 }
 
-/** A .catch handler that rethrows with context, like Go's fmt.Errorf("context: %w", err). */
+/** A .catch handler that rethrows with context: "put check a: <cause>". */
 function rethrow(context: string) {
   return (error: unknown): never => {
     throw wrapError(context, error)

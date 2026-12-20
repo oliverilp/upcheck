@@ -25,7 +25,7 @@ import {
 const t0 = Date.UTC(2026, 11, 20, 10) / 1000
 
 describe('keys', () => {
-  it('match the Go layout', () => {
+  it('follow the table layout', () => {
     expect(endpointPK('immich')).toBe('EP#immich')
     expect(checkSK(t0)).toBe('C#1797760800')
     expect(hourSK(t0)).toBe('H#1797760800')
@@ -91,7 +91,7 @@ describe('items', () => {
     expect(incidentFromItem(perEndpoint)).toEqual(incident)
   })
 
-  it('leave empty optional attributes out, like the Go version', () => {
+  it('leave empty optional attributes out', () => {
     expect(
       checkItem({ endpointId: 'a', at: t0, ok: true, latencyMs: 1, statusCode: 200, reason: '' }),
     ).not.toHaveProperty('error')

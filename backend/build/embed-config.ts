@@ -9,7 +9,7 @@ export const CONFIG_MODULE_ID = 'virtual:upcheck-config'
 const RESOLVED_ID = `\0${CONFIG_MODULE_ID}`
 
 /**
- * Embeds config.yaml in the bundle at build time, like the Go version's go:embed. The file
+ * Embeds config.yaml in the bundle at build time. The file
  * is validated here, so a bundle can't hold an invalid config; it becomes a plain object
  * and the bundles need no YAML parser.
  */

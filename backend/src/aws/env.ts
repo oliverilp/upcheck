@@ -61,7 +61,7 @@ export function isLocalUrl(raw: string): boolean {
   )
 }
 
-/** UPCHECK_API_ADDR as Go writes it (":8080", "127.0.0.1:8082") to a hostname and port. */
+/** UPCHECK_API_ADDR (":8080", "127.0.0.1:8082") to a hostname and port. */
 export function parseListenAddr(addr: string): { hostname?: string | undefined; port: number } {
   const colon = addr.lastIndexOf(':')
   const host = addr.slice(0, colon).replace(/^\[(.*)\]$/, '$1')

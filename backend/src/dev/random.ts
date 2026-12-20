@@ -10,10 +10,7 @@ export type Random = {
   normal(): number
 }
 
-/**
- * mulberry32: small, fast and good enough for fake data. It does not reproduce Go's PCG,
- * so the seeded history differs from the Go version's in its details (not in its shape).
- */
+/** mulberry32: small, fast and good enough for fake data. */
 export function createRandom(seed: number): Random {
   let state = seed >>> 0
   const float = () => {
@@ -30,12 +27,11 @@ export function createRandom(seed: number): Random {
   }
 }
 
-/** FNV-1a, 64 bits, as Go's hash/fnv: the same per-endpoint seeds as the Go version. */
-export function fnv64a(text: string): bigint {
-  let hash = 0xcbf29ce484222325n
+/** A 32-bit FNV-1a hash of the text, to derive a stable seed per endpoint. */
+export function hashSeed(text: string): number {
+  let hash = 0x811c9dc5
   for (const byte of new TextEncoder().encode(text)) {
-    hash ^= BigInt(byte)
-    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn
+    hash = Math.imul(hash ^ byte, 0x01000193) >>> 0
   }
   return hash
 }

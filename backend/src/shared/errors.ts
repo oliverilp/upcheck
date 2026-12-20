@@ -8,7 +8,7 @@ export function wrapError(context: string, cause: unknown): Error {
   return new Error(`${context}: ${errorMessage(cause)}`, { cause })
 }
 
-/** One error that lists several, one per line (like Go's errors.Join). */
+/** One error that lists several, one per line. */
 export function joinErrors(errors: readonly Error[]): AggregateError {
   return new AggregateError(errors, errors.map((error) => error.message).join('\n'))
 }

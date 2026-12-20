@@ -75,7 +75,6 @@ export function createTelegramNotifier(
   const baseUrl = deps.baseUrl ?? 'https://api.telegram.org'
   return {
     async notify(alert, signal) {
-      // Keys in Go's (sorted) order.
       const body = {
         chat_id: deps.chatId,
         link_preview_options: { is_disabled: true },
@@ -104,8 +103,7 @@ export function createDiscordNotifier(deps: HttpNotifierDeps & { webhookUrl: str
 }
 
 /**
- * Builds the notifiers named in alerting.notifiers with their secrets. Like the Go version
- * it returns the ones it could build together with what went wrong for the others.
+ * Builds the notifiers named in alerting.notifiers with their secrets. It returns the ones it could build together with what went wrong for the others.
  */
 export function notifiersFromConfig(
   names: readonly NotifierName[],

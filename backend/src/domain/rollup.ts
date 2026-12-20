@@ -28,15 +28,10 @@ export function uptimeOf(rollup: Rollup): number | undefined {
 
 /** The mean latency of the successful checks in whole milliseconds; undefined when none succeeded. */
 export function meanLatencyMs(rollup: Rollup): number | undefined {
-  return rollup.up > 0 ? roundHalfAwayFromZero(rollup.latencySumMs / rollup.up) : undefined
+  return rollup.up > 0 ? Math.round(rollup.latencySumMs / rollup.up) : undefined
 }
 
 /** Rounds a ratio to 4 decimal places (99.99% precision), as the API returns it. */
 export function round4(ratio: number): number {
-  return roundHalfAwayFromZero(ratio * 10_000) / 10_000
-}
-
-/** Rounds like Go's math.Round: halves away from zero (Math.round rounds -0.5 up to -0). */
-function roundHalfAwayFromZero(value: number): number {
-  return Math.sign(value) * Math.round(Math.abs(value))
+  return Math.round(ratio * 10_000) / 10_000
 }

@@ -1,8 +1,7 @@
 import type { EpochSeconds } from '../../shared/index.ts'
 
 // Single-table keys. Unix times are zero-padded to 10 digits, so string order is time order
-// (10 digits last until the year 2286). The same layout as the Go version: both read and
-// write the same table.
+// (10 digits last until the year 2286).
 //
 //   EP#<id>  C#<unix>             raw check (TTL 14d)
 //   EP#<id>  H#<unix hour start>  hourly rollup (TTL 400d)
@@ -29,7 +28,7 @@ export const daySK = (date: string) => DAY_PREFIX + date
 export const endpointIncidentSK = (start: EpochSeconds) => ENDPOINT_INCIDENT_PREFIX + unix10(start)
 export const incidentSK = (start: EpochSeconds, id: string) => `${unix10(start)}#${id}`
 
-/** Parses "<prefix><10-digit unix>"; a malformed key gives 0 (the Go version's zero time is never stored). */
+/** Parses "<prefix><10-digit unix>"; a malformed key gives 0. */
 export function unixFromSK(sk: string, prefix: string): EpochSeconds {
   const digits = sk.slice(prefix.length)
   return /^\d*$/.test(digits) ? Number(digits) : 0

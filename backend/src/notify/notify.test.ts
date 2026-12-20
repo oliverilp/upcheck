@@ -78,7 +78,7 @@ async function readJson(req: Parameters<RequestListener>[0]): Promise<Record<str
 }
 
 describe('alert text', () => {
-  it('reads like the Go version and never shows the URL', () => {
+  it('never shows the URL', () => {
     expect(alertText(down)).toBe(
       '🔴 Immich is down\nReason: HTTP 502 Bad Gateway\nSince: 2026-12-20 09:30:00 UTC\nhttps://status.example.com/endpoints/immich',
     )
