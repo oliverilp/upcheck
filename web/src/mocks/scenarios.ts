@@ -8,6 +8,7 @@ export const SCENARIOS = [
   'api-down',
   'status-missing',
   'slow',
+  'branded',
 ] as const
 
 export type Scenario = (typeof SCENARIOS)[number]

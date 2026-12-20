@@ -3,10 +3,12 @@ import { lazy, Suspense } from 'react'
 
 import { statusQuery } from '@/api/queries'
 import { NotFound } from '@/components/common/not-found'
+import { SiteDescription } from '@/components/layout/site-description'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { SiteHeader } from '@/components/layout/site-header'
 import { StaleBanner } from '@/components/layout/stale-banner'
 import { StatusWatcher } from '@/features/status-watcher'
+import { cachedSiteTitle } from '@/lib/site'
 import { pageTitle } from '@/lib/title'
 import type { RouterContext } from '@/router'
 
@@ -22,9 +24,17 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     queryClient.query(statusQuery()).catch(() => undefined)
   },
   // Child routes override the title; the deepest match wins. Every page is a child route, so
-  // a URL that matches only the root is the global 404.
-  head: ({ matches }) => ({
-    meta: [{ title: pageTitle(matches.length === 1 ? 'Page not found' : undefined) }],
+  // a URL that matches only the root is the global 404. The site title comes from status.json,
+  // which child loaders have awaited by the time heads are computed.
+  head: ({ matches, match }) => ({
+    meta: [
+      {
+        title: pageTitle(
+          matches.length === 1 ? 'Page not found' : undefined,
+          cachedSiteTitle(match.context.queryClient),
+        ),
+      },
+    ],
   }),
   component: RootLayout,
   notFoundComponent: () => <NotFound />,
@@ -41,6 +51,7 @@ function RootLayout() {
         Skip to content
       </a>
       <StatusWatcher />
+      <SiteDescription />
       <SiteHeader />
       <StaleBanner />
       <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">

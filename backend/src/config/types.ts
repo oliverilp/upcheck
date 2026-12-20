@@ -7,7 +7,12 @@ export const LIMITS = {
   defaultFailureThreshold: 2,
   defaultRecoveryThreshold: 1,
   maxThreshold: 10,
+  maxSiteTitle: 60,
+  maxSiteDescription: 300,
 } as const
+
+/** The title of a status page whose config sets none. */
+export const DEFAULT_SITE_TITLE = 'upcheck'
 
 export const NOTIFIER_NAMES = ['telegram', 'discord'] as const
 export type NotifierName = (typeof NOTIFIER_NAMES)[number]
@@ -34,8 +39,16 @@ export type Endpoint = {
 
 /** The validated config.yaml. */
 export type Config = {
-  /** The status page's URL without a trailing slash, or ''. */
-  site: { url: string }
+  site: {
+    /** The status page's URL without a trailing slash, or ''. */
+    url: string
+    /** Branding, published in status.json: the page's title (header, footer, browser tab). */
+    title: string
+    /** The page's meta description, or ''. */
+    description: string
+    /** An http(s) URL or a path like /logo.svg that replaces the default mark, or ''. */
+    logoUrl: string
+  }
   alerting: {
     failureThreshold: number
     recoveryThreshold: number

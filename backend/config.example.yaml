@@ -1,6 +1,7 @@
 # upcheck configuration. Copy to config.yaml (gitignored) and list your own endpoints.
-# The backend embeds config.yaml in every build (both Lambda bundles and the local ones),
-# so rebuild after editing it.
+# The checker reads it at the start of every run: locally from this file (UPCHECK_CONFIG_FILE),
+# in AWS from an SSM parameter (UPCHECK_CONFIG_PARAMETER). Edits apply on the next run; no
+# rebuild or restart. The API reads no config.
 #
 # Endpoint fields:
 #   id              slug (a-z, 0-9, -), stable: it keys the stored history
@@ -16,6 +17,10 @@
 site:
   # Public URL of the status page. Optional; alerts link to it when set.
   url: http://localhost:5173
+  # Branding, published in status.json so the same web build serves every deployment.
+  title: upcheck # header, footer and browser tab (1-60 characters, default "upcheck")
+  description: Live status and uptime of monitored services. # meta description (max 300)
+  # logoUrl: https://example.com/logo.svg # optional: an http(s) URL or a path like /logo.svg
 
 alerting:
   failureThreshold: 2 # consecutive failed checks before an endpoint counts as down

@@ -30,7 +30,7 @@ async function api(bulk: Partial<Bulk> = {}, store?: StoreReader) {
   await memory.load({ ...emptyBulk, ...bulk })
   const logger = createRecordingLogger()
   const app = createApi({
-    endpointIds,
+    endpointIds: () => Promise.resolve(endpointIds),
     store: store ?? memory,
     clock: () => new Date(now * 1000),
     logger,

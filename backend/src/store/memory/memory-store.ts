@@ -28,6 +28,10 @@ export function createMemoryStore(): Store {
       return Promise.resolve(new Map([...states].map(([id, state]) => [id, { ...state }])))
     },
 
+    endpointIds() {
+      return Promise.resolve([...states.keys()].sort())
+    },
+
     recordCheck(result) {
       inner(checks, result.endpointId).set(result.at, { ...result })
       const add = rollupOf(result)

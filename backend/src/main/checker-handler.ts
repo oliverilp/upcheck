@@ -1,4 +1,5 @@
 import { RUN_TIMEOUT_MS, runChecker, type CheckerDeps } from '../checker/index.ts'
+import type { Config, ConfigLoad } from '../config/index.ts'
 import { joinErrors } from '../shared/index.ts'
 
 import type { NotifierSetup } from './notifier-setup.ts'
@@ -10,10 +11,12 @@ const REPORT_MARGIN_MS = 500
 export type InvocationContext = { getRemainingTimeInMillis(): number }
 
 export type CheckerHandlerDeps = {
-  /** Everything a run needs except the notifier. */
-  run: Omit<CheckerDeps, 'notifier'>
-  /** Builds the notifier: on the first invocation, then again on every one while it failed. */
-  setupNotifier: (signal: AbortSignal) => Promise<NotifierSetup>
+  /** Everything a run needs except the config and the notifier. */
+  run: Omit<CheckerDeps, 'config' | 'notifier'>
+  /** Loads config.yaml at the start of every run, keeping the last good one (createConfigReloader). */
+  loadConfig: (signal: AbortSignal) => Promise<ConfigLoad>
+  /** Builds the notifier for the config's notifiers. */
+  setupNotifier: (config: Config, signal: AbortSignal) => Promise<NotifierSetup>
 }
 
 /** How long a run may take: RUN_TIMEOUT_MS, or less when the invocation has less time left. */
@@ -22,24 +25,33 @@ export function runTimeoutMs(remainingMs: number): number {
 }
 
 /**
- * The checker's Lambda handler: one run per invocation. A notifier setup that failed is
- * retried on the next invocation instead of being kept for the container's life. A failed
- * run, or a failed setup, fails the invocation with every problem in the error.
+ * The checker's Lambda handler: one run per invocation, with the config read again at its
+ * start, so an edit applies on the next run. A config that fails to load leaves the last
+ * good one in use. The notifier is built on the first run and again when
+ * alerting.notifiers changes or the last setup failed, instead of being kept for the
+ * container's life. A failed run, config load or setup fails the invocation with every
+ * problem in the error.
  */
-export function createCheckerHandler({ run, setupNotifier }: CheckerHandlerDeps) {
-  let setup: NotifierSetup | undefined
+export function createCheckerHandler({ run, loadConfig, setupNotifier }: CheckerHandlerDeps) {
+  let setup: (NotifierSetup & { notifiers: string }) | undefined
   return async function handler(_event: unknown, context: InvocationContext): Promise<void> {
     const signal = AbortSignal.timeout(runTimeoutMs(context.getRemainingTimeInMillis()))
-    if (setup === undefined || setup.error !== undefined) {
-      setup = await setupNotifier(signal)
+    const fail = (errors: (Error | undefined)[]) => {
+      const failure = joinErrors(errors.filter((e) => e !== undefined))
+      run.logger.error('run failed', { error: failure.message })
+      return failure
+    }
+
+    const { config, error: configError } = await loadConfig(signal)
+    if (configError) run.logger.error('config load failed', { error: configError.message })
+    if (config === undefined) throw fail([configError])
+
+    const notifiers = config.alerting.notifiers.join(',')
+    if (setup === undefined || setup.error !== undefined || setup.notifiers !== notifiers) {
+      setup = { ...(await setupNotifier(config, signal)), notifiers }
       if (setup.error) run.logger.error('notifier setup failed', { error: setup.error.message })
     }
-    const { error } = await runChecker({ ...run, notifier: setup.notifier }, signal)
-    const errors = [setup.error, error].filter((e) => e !== undefined)
-    if (errors.length > 0) {
-      const failure = joinErrors(errors)
-      run.logger.error('run failed', { error: failure.message })
-      throw failure
-    }
+    const { error } = await runChecker({ ...run, config, notifier: setup.notifier }, signal)
+    if (configError || setup.error || error) throw fail([configError, setup.error, error])
   }
 }

@@ -42,8 +42,8 @@ export function validQuery<T extends z.ZodMiniType>(schema: T) {
 }
 
 /**
- * A 404 endpoint_not_found unless `id` is a configured endpoint. The message only echoes
- * input that is a valid id.
+ * A 404 endpoint_not_found unless `id` is a known endpoint. The message only echoes input
+ * that is a valid id.
  */
 export function unknownEndpoint(
   c: Context,

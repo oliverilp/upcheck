@@ -1,6 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm'
+import { GetParameterCommand, GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm'
 
 // The AWS clients, configured from the default chain (environment, profile or Lambda
 // role). The SDK reads AWS_ENDPOINT_URL_DYNAMODB itself.
@@ -15,6 +15,13 @@ export function createPutObject() {
   const s3 = new S3Client({})
   return (input: ConstructorParameters<typeof PutObjectCommand>[0], signal?: AbortSignal) =>
     s3.send(new PutObjectCommand(input), { abortSignal: signal })
+}
+
+/** SSM GetParameter as a function, for the config parameter. */
+export function createGetParameter() {
+  const ssm = new SSMClient({})
+  return (input: ConstructorParameters<typeof GetParameterCommand>[0], signal?: AbortSignal) =>
+    ssm.send(new GetParameterCommand(input), { abortSignal: signal })
 }
 
 /** SSM GetParameters as a function, for the SSM secrets. */

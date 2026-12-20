@@ -7,6 +7,7 @@ import type {
   HistoryResponse,
   IncidentsResponse,
   OverallStatus,
+  Site,
   StatusSnapshot,
 } from '@upcheck/contract'
 
@@ -36,36 +37,36 @@ interface Profile {
 
 export const PROFILES: readonly Profile[] = [
   {
-    id: 'immich',
-    name: 'Immich',
-    group: 'Media',
+    id: 'blog',
+    name: 'Blog',
+    group: 'Public',
     status: 'up',
     latencyMs: 85,
     jitterMs: 30,
     monitoredForMs: 400 * DAY,
   },
   {
-    id: 'jellyfin',
-    name: 'Jellyfin',
-    group: 'Media',
+    id: 'checkout',
+    name: 'Checkout',
+    group: 'Public',
     status: 'down',
     latencyMs: 42,
     jitterMs: 15,
     monitoredForMs: 400 * DAY,
   },
   {
-    id: 'navidrome',
-    name: 'Navidrome',
-    group: 'Media',
+    id: 'docs',
+    name: 'Docs',
+    group: 'Public',
     status: 'up',
     latencyMs: 46,
     jitterMs: 12,
     monitoredForMs: 400 * DAY,
   },
   {
-    id: 'router',
-    name: 'Router',
-    group: 'Infra',
+    id: 'gateway',
+    name: 'Gateway',
+    group: 'Infrastructure',
     status: 'up',
     latencyMs: 3,
     jitterMs: 2,
@@ -73,9 +74,9 @@ export const PROFILES: readonly Profile[] = [
   },
   // Just added: the checker hasn't settled on a state yet and there is no history.
   {
-    id: 'nas',
-    name: 'NAS',
-    group: 'Infra',
+    id: 'database',
+    name: 'Database',
+    group: 'Infrastructure',
     status: 'unknown',
     latencyMs: 0,
     jitterMs: 0,
@@ -83,9 +84,9 @@ export const PROFILES: readonly Profile[] = [
     sinceAgoMs: 6 * MINUTE,
   },
   {
-    id: 'home-assistant',
-    name: 'Home Assistant',
-    group: 'Home',
+    id: 'auth',
+    name: 'Auth',
+    group: 'Apps',
     status: 'up',
     latencyMs: 120,
     jitterMs: 60,
@@ -103,61 +104,61 @@ interface IncidentSpec {
 
 const INCIDENTS: readonly IncidentSpec[] = [
   {
-    endpointId: 'jellyfin',
+    endpointId: 'checkout',
     startAgoMs: 42 * MINUTE,
     durationMs: null,
     reason: 'HTTP 502 Bad Gateway',
   },
   {
-    endpointId: 'home-assistant',
+    endpointId: 'auth',
     startAgoMs: 3 * HOUR + 7 * MINUTE,
     durationMs: 7 * MINUTE,
     reason: 'Timed out after 10s',
   },
   {
-    endpointId: 'home-assistant',
+    endpointId: 'auth',
     startAgoMs: 26 * HOUR,
     durationMs: 2 * MINUTE,
     reason: 'Timed out after 10s',
   },
   {
-    endpointId: 'router',
+    endpointId: 'gateway',
     startAgoMs: 5 * DAY + 65 * MINUTE,
     durationMs: 65 * MINUTE,
     reason: 'Connection refused',
   },
   {
-    endpointId: 'immich',
+    endpointId: 'blog',
     startAgoMs: 12 * DAY + 14 * MINUTE,
     durationMs: 14 * MINUTE,
     reason: 'HTTP 503 Service Unavailable',
   },
   {
-    endpointId: 'navidrome',
+    endpointId: 'docs',
     startAgoMs: 33 * DAY,
     durationMs: 3 * MINUTE,
     reason: 'Expected keyword not found in response body',
   },
   {
-    endpointId: 'jellyfin',
+    endpointId: 'checkout',
     startAgoMs: 47 * DAY,
     durationMs: 150 * MINUTE,
     reason: 'HTTP 502 Bad Gateway',
   },
   {
-    endpointId: 'home-assistant',
+    endpointId: 'auth',
     startAgoMs: 58 * DAY,
     durationMs: 25 * MINUTE,
     reason: 'TLS handshake timeout',
   },
   {
-    endpointId: 'immich',
+    endpointId: 'blog',
     startAgoMs: 81 * DAY,
     durationMs: 45 * MINUTE,
     reason: 'Connection reset by peer',
   },
   {
-    endpointId: 'router',
+    endpointId: 'gateway',
     startAgoMs: 200 * DAY,
     durationMs: 4 * HOUR,
     reason: 'Connection refused',
@@ -245,6 +246,20 @@ export function overallOf(endpoints: readonly EndpointSummary[]): OverallStatus 
   return down === endpoints.length ? 'outage' : 'degraded'
 }
 
+/** What config.yaml's `site` section produces with no branding set. */
+export const DEFAULT_SITE: Site = {
+  title: 'upcheck',
+  description: 'Live status and uptime of monitored services.',
+  logoUrl: null,
+}
+
+/** The `branded` scenario: a deployment with its own title, description and logo. */
+export const BRANDED_SITE: Site = {
+  title: 'Example Status',
+  description: 'Uptime of Example Corp public services.',
+  logoUrl: '/favicon.svg',
+}
+
 export function buildStatus(scenario: Scenario, now: number): StatusSnapshot {
   const anchor = anchorOf(now, scenario)
   const profiles = scenario === 'empty' ? [] : PROFILES
@@ -271,7 +286,12 @@ export function buildStatus(scenario: Scenario, now: number): StatusSnapshot {
     }
   })
 
-  return { generatedAt: iso(anchor + 2 * SECOND), overall: overallOf(endpoints), endpoints }
+  return {
+    generatedAt: iso(anchor + 2 * SECOND),
+    overall: overallOf(endpoints),
+    site: scenario === 'branded' ? BRANDED_SITE : DEFAULT_SITE,
+    endpoints,
+  }
 }
 
 // --- /api/daily ------------------------------------------------------------------------------

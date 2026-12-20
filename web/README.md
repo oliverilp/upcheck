@@ -1,8 +1,12 @@
 # upcheck web
 
 The status page: a React single-page app that reads the checker's `status.json` snapshot and the
-read-only API (`/api/history`, `/api/daily`, `/api/incidents`). See `../docs/backend-spec.md` for
-the data it reads.
+read-only API (`/api/history`, `/api/daily`, `/api/incidents`). Their schemas and types come
+from `@upcheck/contract` (`../packages/contract`), shared with the backend.
+
+One build serves every deployment. The title, description and logo come from `status.json`
+(`site`, set in the checker's `config.yaml`). Until it loads, or if it fails, the page shows
+the default `upcheck` branding.
 
 Stack: Vite 8, React 19, TypeScript 6, TanStack Router and Query, Tailwind CSS 4 with shadcn/ui
 (Base UI), Recharts, zod/mini, Vitest and MSW.
@@ -43,6 +47,7 @@ Under `pnpm dev:mock`, add `?mock=<scenario>` to any URL. The choice is kept for
 | `api-down`       | `status.json` works; every `/api` call fails with an HTML 502, like a broken proxy.       |
 | `status-missing` | `status.json` returns 404; the API still works.                                           |
 | `slow`           | Every response takes 2.5 s, to see loading states.                                        |
+| `branded`        | `status.json` sets a custom title, description and logo, as a deployment's config would.  |
 
 The mocks run in a service worker. Where service workers are blocked (some embedded browsers),
 they fall back to patching `fetch` in the page, so requests don't show in the Network panel.

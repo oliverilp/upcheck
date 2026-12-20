@@ -7,7 +7,7 @@ import type { Publisher } from '../publish/index.ts'
 /** A config with the given endpoint ids: names are the ids upper-cased, thresholds 2/1. */
 export function testConfig(ids: readonly string[], overrides: Partial<Config> = {}): Config {
   return {
-    site: { url: 'https://status.example.com' },
+    site: { url: 'https://status.example.com', title: 'upcheck', description: '', logoUrl: '' },
     alerting: { failureThreshold: 2, recoveryThreshold: 1, notifiers: [] },
     endpoints: ids.map((id) => testEndpoint(id)),
     ...overrides,

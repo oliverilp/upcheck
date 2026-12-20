@@ -47,9 +47,6 @@ tasks:
   build:
     desc: 'Build the Lambda bundles (backend/dist/{api,checker}/index.mjs, nodejs24.x arm64) and the local ones (backend/dist/local)'
     dir: backend
-    preconditions:
-      - sh: test -f config.yaml
-        msg: 'backend/config.yaml is missing: copy backend/config.example.yaml or run `task setup`'
     cmds:
       - pnpm build
       - shasum -a 256 dist/api/index.mjs dist/checker/index.mjs
@@ -95,6 +92,15 @@ tasks:
     dir: backend
     cmds:
       - pnpm test:integration
+
+  package:
+    desc: 'Release artifacts in dist/: checker.zip, api.zip, web.tar.gz and SHA256SUMS (reproducible)'
+    cmds:
+      - pnpm --filter @upcheck/backend build
+      - pnpm --filter upcheck-web build
+      - python3 scripts/package.py lambdas
+      - python3 scripts/package.py web
+      - python3 scripts/package.py sums
 
   check:
     desc: Everything CI should run (typecheck, lint, format, unit tests) for the contract, the backend and web

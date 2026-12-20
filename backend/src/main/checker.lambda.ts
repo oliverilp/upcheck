@@ -1,12 +1,12 @@
 // The checker in AWS Lambda (handler `index.handler`), invoked every minute by
-// EventBridge: each invocation is one run. status.json goes to S3; notifier secrets come
-// from SSM Parameter Store on the first invocation (and again while that fails). The
-// dependencies are built once per cold start; see ARCHITECTURE.md.
-
-import config from 'virtual:upcheck-config'
+// EventBridge: each invocation is one run. config.yaml is read from the SSM parameter
+// UPCHECK_CONFIG_PARAMETER at the start of every run; status.json goes to S3; notifier
+// secrets come from SSM Parameter Store when the notifiers change (and again while that
+// fails). The dependencies are built once per cold start; see ARCHITECTURE.md.
 
 import {
   createDynamoClient,
+  createGetParameter,
   createGetParameters,
   createLogger,
   createPutObject,
@@ -15,6 +15,7 @@ import {
   envOr,
   requireEnv,
 } from '../aws/index.ts'
+import { createConfigReloader, ssmConfigSource } from '../config/index.ts'
 import { createHttpProber } from '../probe/index.ts'
 import { createS3Publisher } from '../publish/index.ts'
 import { sleep } from '../shared/index.ts'
@@ -31,7 +32,6 @@ const ssm = {
 
 export const handler = createCheckerHandler({
   run: {
-    config,
     store: createDynamoStore({
       client: createDynamoClient(),
       table: envOr(env, ENV.table, DEFAULTS.table),
@@ -46,5 +46,11 @@ export const handler = createCheckerHandler({
     sleep,
     logger: createLogger('upcheck-checker'),
   },
-  setupNotifier: (signal) => notifierFromSsm(config, ssm, signal),
+  loadConfig: createConfigReloader(
+    ssmConfigSource({
+      getParameter: createGetParameter(),
+      name: requireEnv(env, ENV.configParameter),
+    }),
+  ),
+  setupNotifier: (config, signal) => notifierFromSsm(config, ssm, signal),
 })

@@ -11,7 +11,7 @@ import { bucketsOfChecks, downsample, SERIES_SPECS, seriesFrom, type Bucket } fr
 export function historyRoutes({ endpointIds, store, clock }: ApiDeps) {
   return new Hono().get('/api/history', validQuery(historyQuerySchema), async (c) => {
     const { ep, range } = c.req.valid('query')
-    const unknown = unknownEndpoint(c, endpointIds, ep)
+    const unknown = unknownEndpoint(c, await endpointIds(c.req.raw.signal), ep)
     if (unknown) return unknown
 
     const spec = SERIES_SPECS[range]

@@ -5,9 +5,8 @@
 
 import { parseArgs } from 'node:util'
 
-import config from 'virtual:upcheck-config'
-
 import { createDynamoClient, DEFAULTS, ENV, envOr, requireLocalDynamoDB } from '../aws/index.ts'
+import { fileConfigSource } from '../config/index.ts'
 import { DAILY_DAYS, generateHistory } from '../dev/index.ts'
 import { errorMessage, formatDuration, toEpochSeconds } from '../shared/index.ts'
 import { createDynamoStore, createTable, deleteTable } from '../store/index.ts'
@@ -35,6 +34,9 @@ async function main(): Promise<void> {
   print(`table ${table} is ready (TTL on "ttl")`)
   if (!values.seed) return
 
+  const config = await fileConfigSource(envOr(process.env, ENV.configFile, DEFAULTS.configFile))(
+    signal,
+  )
   const begin = performance.now()
   const bulk = generateHistory(config, toEpochSeconds(new Date()))
   await createDynamoStore({ client, table }).load(bulk, signal)

@@ -356,6 +356,26 @@ describe('buildSnapshot', () => {
       uptime24h: 0,
     })
     const empty = buildSnapshot(testConfig([]), new Map(), new Map(), t0)
-    expect(empty).toEqual({ generatedAt: toRfc3339(t0), overall: 'operational', endpoints: [] })
+    expect(empty).toEqual({
+      generatedAt: toRfc3339(t0),
+      overall: 'operational',
+      site: { title: 'upcheck', description: '', logoUrl: null },
+      endpoints: [],
+    })
+  })
+
+  it('publishes the site branding', () => {
+    const site = {
+      url: 'https://status.example.com',
+      title: 'Example Status',
+      description: 'Uptime of Example services.',
+      logoUrl: '/logo.svg',
+    }
+    const snapshot = buildSnapshot(testConfig(['a'], { site }), new Map(), new Map(), t0)
+    expect(snapshot.site).toEqual({
+      title: 'Example Status',
+      description: 'Uptime of Example services.',
+      logoUrl: '/logo.svg',
+    })
   })
 })

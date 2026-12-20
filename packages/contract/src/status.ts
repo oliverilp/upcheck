@@ -26,9 +26,19 @@ export const endpointSummarySchema = z.object({
 /** One endpoint in `status.json`. */
 export type EndpointSummary = z.infer<typeof endpointSummarySchema>
 
+export const siteSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  /** An http(s) URL or a path on the site; null for the default mark. */
+  logoUrl: z.nullable(z.string()),
+})
+/** The status page's branding, from the checker's config.yaml. */
+export type Site = z.infer<typeof siteSchema>
+
 export const statusSnapshotSchema = z.object({
   generatedAt: timestamp,
   overall: overallStatusSchema,
+  site: siteSchema,
   endpoints: z.array(endpointSummarySchema),
 })
 /** `GET /status.json`. */

@@ -21,7 +21,8 @@ src/
   shared/    technical helpers that know nothing about upcheck: time (EpochSeconds),
              durations, concurrency, errors, the Logger type
   domain/    the core model and pure logic: check results, states, flap protection, rollups
-  config/    config.yaml: types, the zod schema (defaults and validation), helpers
+  config/    config.yaml: types, the zod schema (defaults and validation), helpers, and the
+             sources it is read from at runtime (a file, an SSM parameter)
   store/     storage types (CheckerStore, StoreReader, Store) and two implementations:
                dynamo/   a single DynamoDB table (layout in dynamo/keys.ts)
                memory/   in-memory, for tests
@@ -44,8 +45,6 @@ src/
              checker.local.ts, devsetup.ts; checker-handler.ts and notifier-setup.ts,
              the testable parts of the checker's Lambda entry
   testing/   fakes and helpers built from the feature types (test files only)
-  types/     ambient declarations (the embedded config modules)
-build/       the tsdown plugin that validates and embeds config.yaml
 scripts/     the cold-start measurement
 ```
 
@@ -117,7 +116,8 @@ it; the checker waits between alerts through `sleep`, so tests don't wait. Both 
 conventions: ESLint doesn't check them. (Durations measured for logs and probe latencies
 use `performance.now()`.)
 
-The API gets only the endpoint ids, never the config: its bundle holds no endpoint URL.
+The API never sees the config: `endpointIds` lists the endpoints with a saved state
+(`cachedEndpointIds`, read from the store at most every 30 s), so no endpoint URL reaches it.
 
 ### Composition roots
 
@@ -132,7 +132,7 @@ The API gets only the endpoint ids, never the config: its bundle holds no endpoi
 | ------------------- | --------------------------------- | ----------------------------------------------------------- |
 | `api.lambda.ts`     | Lambda, function URL (`BUFFERED`) | `handle(createApi(deps))`                                   |
 | `api.local.ts`      | `node dist/local/api.mjs`         | `@hono/node-server` on `UPCHECK_API_ADDR`                   |
-| `checker.lambda.ts` | Lambda, EventBridge every minute  | `createCheckerHandler(deps)`, S3, SSM                       |
+| `checker.lambda.ts` | Lambda, EventBridge every minute  | `createCheckerHandler(deps)`, S3, SSM (config and secrets)  |
 | `checker.local.ts`  | `node dist/local/checker.mjs`     | a loop (`--once`, `--interval`, `--notify`), file publisher |
 | `devsetup.ts`       | `node dist/local/devsetup.mjs`    | create or reset the table, `--seed`                         |
 
@@ -203,10 +203,12 @@ Logic with no I/O is a plain function, tested with plain values and no fakes:
   joined with `joinErrors`. The probe never passes an error message on: reasons come from
   the fixed list in `probe/reasons.ts`, chosen by `error.code`, because messages can
   contain private URLs and reasons are public.
-- **config.yaml** is validated with zod at build time. The `build/embed-config.ts` plugin
-  embeds the result as two modules: `virtual:upcheck-config` (the whole config, for the
-  checker) and `virtual:upcheck-endpoint-ids` (only the ids, for the API). Bundles contain
-  neither the YAML parser nor the schema. A missing or invalid config fails the build.
+- **config.yaml** is read at runtime, never built in, so one build serves every
+  deployment. The checker loads it through a `ConfigSource` (`fileConfigSource` locally,
+  `ssmConfigSource` in Lambda) at the start of every run, wrapped in
+  `createConfigReloader`: a load that fails keeps the last good config and returns the
+  error, so the run goes on but still fails. The handler builds the notifier again when
+  `alerting.notifiers` changes. The API bundle holds neither the YAML parser nor the schema.
 
 ### The Lambda adapter
 
@@ -298,12 +300,12 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
   file creates its own tables and deletes them afterwards.
 - **The Lambda path.** It is covered without AWS: `api.test.ts` calls the `handle`
   adapter with function URL events, and `main/checker-handler.test.ts` calls the checker
-  handler with a fake context (the run timeout, the notifier setup retry).
+  handler with a fake context (the run timeout, config reloads, the notifier setup retry).
 
 ## Build
 
-`pnpm build` (tsdown, on Rolldown) writes one self-contained ESM file per entry, with
-config.yaml embedded:
+`pnpm build` (tsdown, on Rolldown) writes one self-contained ESM file per entry. No
+config is embedded:
 
 - `dist/api/index.mjs` and `dist/checker/index.mjs`: the Lambda functions, for
   `nodejs24.x` on arm64, handler `index.handler`. They are minified, with every dependency

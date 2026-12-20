@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { parseDuration } from '../shared/index.ts'
 
 import {
+  DEFAULT_SITE_TITLE,
   ENDPOINT_ID_PATTERN,
   LIMITS,
   NOTIFIER_NAMES,
@@ -16,6 +17,9 @@ import {
 const httpUrl = z.url({ protocol: /^https?$/, error: 'must be an absolute http(s) URL' })
 
 const required = z.string().trim().min(1, 'is required')
+
+const siteTitleError = `must be 1 to ${LIMITS.maxSiteTitle} characters`
+const logoUrlError = 'must be an absolute http(s) URL or a path starting with /'
 
 const threshold = (fallback: number) =>
   z
@@ -79,6 +83,19 @@ export const configSchema: z.ZodType<Config> = z.strictObject({
   site: z
     .strictObject({
       url: httpUrl.transform((url) => url.replace(/\/+$/, '')).default(''),
+      title: z
+        .string()
+        .trim()
+        .min(1, siteTitleError)
+        .max(LIMITS.maxSiteTitle, siteTitleError)
+        .default(DEFAULT_SITE_TITLE),
+      description: z
+        .string()
+        .trim()
+        .max(LIMITS.maxSiteDescription, `must be at most ${LIMITS.maxSiteDescription} characters`)
+        .default(''),
+      // A path is served by the same site; "//host" would be another host's.
+      logoUrl: z.union([httpUrl, z.string().regex(/^\/(?!\/)/)], logoUrlError).default(''),
     })
     .prefault({}),
   alerting: z

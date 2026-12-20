@@ -11,7 +11,7 @@ export function incidentsRoutes({ endpointIds, store }: ApiDeps) {
     const { limit, ep } = c.req.valid('query')
     if (ep !== undefined) {
       // Present, even empty, it must be a known endpoint.
-      const unknown = unknownEndpoint(c, endpointIds, ep)
+      const unknown = unknownEndpoint(c, await endpointIds(c.req.raw.signal), ep)
       if (unknown) return unknown
     }
     const incidents = await store.incidents({ endpointId: ep, limit }, c.req.raw.signal)

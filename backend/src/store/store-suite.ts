@@ -123,6 +123,15 @@ export function storeSuite(newStore: () => Promise<Store> | Store): void {
       expect((await store.states()).get('a')?.streak).toBe(4)
     })
 
+    it('lists the endpoint ids with a state, sorted', async () => {
+      const store = await newStore()
+      expect(await store.endpointIds()).toEqual([])
+      for (const id of ['web', 'api', 'docs']) await store.saveState(state(id, 'up', BASE))
+      expect(await store.endpointIds()).toEqual(['api', 'docs', 'web'])
+      await store.retire(state('docs', 'up', BASE), BASE + HOUR)
+      expect(await store.endpointIds()).toEqual(['api', 'web'])
+    })
+
     it('opens and closes an incident with a transition', async () => {
       const store = await newStore()
       const start = BASE + 5 * MINUTE

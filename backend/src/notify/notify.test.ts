@@ -22,8 +22,8 @@ import {
 
 const start = Date.UTC(2026, 11, 20, 9, 30) / 1000
 const endpoint: Endpoint = {
-  id: 'immich',
-  name: 'Immich',
+  id: 'website',
+  name: 'Website',
   group: 'Home',
   url: 'https://secret-host.example.net/health',
   method: 'GET',
@@ -34,19 +34,19 @@ const endpoint: Endpoint = {
 const down: Alert = {
   endpoint,
   transition: {
-    endpointId: 'immich',
+    endpointId: 'website',
     from: 'up',
     to: 'down',
     at: start,
     incidentStart: start,
     reason: 'HTTP 502 Bad Gateway',
   },
-  pageUrl: 'https://status.example.com/endpoints/immich',
+  pageUrl: 'https://status.example.com/endpoints/website',
 }
 const up: Alert = {
   endpoint,
   transition: {
-    endpointId: 'immich',
+    endpointId: 'website',
     from: 'down',
     to: 'up',
     at: start + 65 * 60,
@@ -80,9 +80,9 @@ async function readJson(req: Parameters<RequestListener>[0]): Promise<Record<str
 describe('alert text', () => {
   it('never shows the URL', () => {
     expect(alertText(down)).toBe(
-      '🔴 Immich is down\nReason: HTTP 502 Bad Gateway\nSince: 2026-12-20 09:30:00 UTC\nhttps://status.example.com/endpoints/immich',
+      '🔴 Website is down\nReason: HTTP 502 Bad Gateway\nSince: 2026-12-20 09:30:00 UTC\nhttps://status.example.com/endpoints/website',
     )
-    expect(alertText(up)).toBe('🟢 Immich is back up\nDown for 1h 5m (since 2026-12-20 09:30 UTC)')
+    expect(alertText(up)).toBe('🟢 Website is back up\nDown for 1h 5m (since 2026-12-20 09:30 UTC)')
     for (const alert of [down, up]) expect(alertText(alert)).not.toContain('secret-host')
   })
 
@@ -274,7 +274,7 @@ describe('the log notifier', () => {
       {
         level: 'info',
         message: 'alert',
-        attributes: { endpointId: 'immich', from: 'up', to: 'down', text: alertText(down) },
+        attributes: { endpointId: 'website', from: 'up', to: 'down', text: alertText(down) },
       },
     ])
   })

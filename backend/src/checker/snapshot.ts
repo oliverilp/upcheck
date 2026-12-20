@@ -1,4 +1,4 @@
-import type { StatusSnapshot } from '@upcheck/contract'
+import type { Site, StatusSnapshot } from '@upcheck/contract'
 
 import type { Config } from '../config/index.ts'
 import { newState, type EndpointState } from '../domain/index.ts'
@@ -31,6 +31,12 @@ export function buildSnapshot(
   return {
     generatedAt: toRfc3339(generatedAt),
     overall: down === 0 ? 'operational' : down === endpoints.length ? 'outage' : 'degraded',
+    site: siteOf(config.site),
     endpoints,
   }
+}
+
+/** The branding status.json publishes; a page without a logo gets null. */
+export function siteOf({ title, description, logoUrl }: Config['site']): Site {
+  return { title, description, logoUrl: logoUrl === '' ? null : logoUrl }
 }

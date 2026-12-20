@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { setScenario } from '@/mocks/scenarios'
 import { renderApp } from '@/test/render'
 
 describe('app shell', () => {
@@ -23,14 +24,41 @@ describe('app shell', () => {
     await waitFor(() => {
       expect(document.title).toBe('Incidents · upcheck')
     })
-    await router.navigate({ to: '/endpoints/$id', params: { id: 'jellyfin' } })
+    await router.navigate({ to: '/endpoints/$id', params: { id: 'checkout' } })
     await waitFor(() => {
-      expect(document.title).toBe('Jellyfin · upcheck')
+      expect(document.title).toBe('Checkout · upcheck')
     })
     await router.navigate({ to: '/endpoints/$id', params: { id: 'nope' } })
     await waitFor(() => {
       expect(document.title).toBe('Endpoint not found · upcheck')
     })
+  })
+
+  it('uses the branding from status.json', async () => {
+    setScenario('branded')
+    const { router } = renderApp('/')
+    const home = await screen.findByRole('link', { name: 'Example Status' })
+    expect(home.querySelector('img')).toHaveAttribute('src', '/favicon.svg')
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Example Status · Updated/)
+    await waitFor(() => {
+      expect(document.title).toBe('Example Status')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('meta[name="description"]')).toHaveAttribute(
+        'content',
+        'Uptime of Example Corp public services.',
+      )
+    })
+    await router.navigate({ to: '/incidents' })
+    await waitFor(() => {
+      expect(document.title).toBe('Incidents · Example Status')
+    })
+  })
+
+  it('falls back to the default branding when status.json fails', async () => {
+    setScenario('status-missing')
+    renderApp('/')
+    expect(await screen.findByRole('link', { name: 'upcheck' })).toBeInTheDocument()
   })
 
   it('marks the current nav link', async () => {

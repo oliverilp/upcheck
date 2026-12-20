@@ -57,6 +57,8 @@ export type IncidentQuery = { endpointId?: string | undefined; limit: number }
 
 /** What the API needs. Results are oldest first unless noted. */
 export type StoreReader = {
+  /** The ids of the endpoints with a saved state, sorted: every endpoint the checker knows. */
+  endpointIds(signal?: AbortSignal): Promise<string[]>
   /** The raw checks of an endpoint made in [from, to]. */
   checks(
     endpointId: string,

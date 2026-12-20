@@ -1,5 +1,7 @@
+import type { StatusSnapshot } from '@upcheck/contract'
 import { describe, expect, it } from 'vitest'
 
+import type { Config, ConfigLoad } from '../config/index.ts'
 import type { CheckResult } from '../domain/index.ts'
 import { createHoldingNotifier, NotifierError, type Notifier } from '../notify/index.ts'
 import type { Prober } from '../probe/index.ts'
@@ -18,15 +20,23 @@ import type { NotifierSetup } from './notifier-setup.ts'
 const t0 = Date.UTC(2026, 11, 20, 10) / 1000
 const lambda = (remainingMs = 60_000) => ({ getRemainingTimeInMillis: () => remainingMs })
 
-/** A handler on fakes; the clock moves on a minute per invocation. */
-function harness(setupNotifier: () => Promise<NotifierSetup>, prober?: Prober) {
+/**
+ * A handler on fakes; the clock moves on a minute per invocation. `loads` is what each
+ * config load returns (the last one repeats); by default config ['a'] with no error.
+ */
+function harness(
+  setupNotifier: (config: Config) => Promise<NotifierSetup>,
+  prober?: Prober,
+  loads: ConfigLoad[] = [{ config: testConfig(['a']) }],
+) {
   const clock = { now: t0 }
   const logger = createRecordingLogger()
   const publisher = createRecordingPublisher()
   const store = createMemoryStore()
   const handler = createCheckerHandler({
+    loadConfig: () => Promise.resolve(loads.length > 1 ? loads.shift()! : loads[0]!),
+    setupNotifier: (config) => setupNotifier(config),
     run: {
-      config: testConfig(['a']),
       store,
       prober: prober ?? createScriptedProber({ a: ['Connection refused'] }),
       publisher,
@@ -34,7 +44,6 @@ function harness(setupNotifier: () => Promise<NotifierSetup>, prober?: Prober) {
       sleep: () => Promise.resolve(),
       logger,
     },
-    setupNotifier,
   })
   return {
     logger,
@@ -125,6 +134,55 @@ describe('createCheckerHandler', () => {
     await h.invoke()
     await h.invoke()
     expect(calls).toBe(1)
+  })
+
+  it('uses the config of each run, and builds the notifier again when its notifiers change', async () => {
+    const telegram = testConfig(['a', 'b'], {
+      alerting: { failureThreshold: 2, recoveryThreshold: 1, notifiers: ['telegram'] },
+    })
+    const built: string[][] = []
+    const h = harness(
+      (config) => {
+        built.push([...config.alerting.notifiers])
+        return Promise.resolve({ notifier: createRecordingNotifier() })
+      },
+      createScriptedProber({}),
+      [{ config: testConfig(['a']) }, { config: testConfig(['a', 'b']) }, { config: telegram }],
+    )
+    const published = () =>
+      (JSON.parse(h.publisher.published.at(-1)!) as StatusSnapshot).endpoints.map((e) => e.id)
+    await h.invoke()
+    expect(published()).toEqual(['a'])
+    await h.invoke() // an endpoint added: same notifiers, same setup
+    expect(published()).toEqual(['a', 'b'])
+    await h.invoke() // telegram enabled
+    await h.invoke()
+    expect(built).toEqual([[], ['telegram']])
+  })
+
+  it('runs on the last good config when a reload fails, and fails the invocation', async () => {
+    const reloadError = new Error('reload config (still using the last good one): bad YAML')
+    const h = harness(
+      () => Promise.resolve({ notifier: createRecordingNotifier() }),
+      createScriptedProber({}),
+      [{ config: testConfig(['a']) }, { config: testConfig(['a']), error: reloadError }],
+    )
+    await h.invoke()
+    await expect(h.invoke()).rejects.toThrow('bad YAML')
+    expect(h.publisher.published).toHaveLength(2) // the run still happened
+    expect(h.logger.lines.map((l) => l.message)).toEqual(['config load failed', 'run failed'])
+  })
+
+  it('runs nothing until a config has loaded', async () => {
+    const h = harness(
+      () => Promise.resolve({ notifier: createRecordingNotifier() }),
+      createScriptedProber({}),
+      [{ error: new Error('load config: ParameterNotFound') }, { config: testConfig(['a']) }],
+    )
+    await expect(h.invoke()).rejects.toThrow('ParameterNotFound')
+    expect(h.publisher.published).toHaveLength(0)
+    await h.invoke()
+    expect(h.publisher.published).toHaveLength(1)
   })
 })
 

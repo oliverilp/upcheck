@@ -18,27 +18,27 @@ const wireFormat: [string, z.ZodMiniType, string][] = [
   [
     'status snapshot',
     statusSnapshotSchema,
-    '{"generatedAt":"2026-12-20T10:30:15Z","overall":"degraded","endpoints":[{"id":"immich","name":"Immich","group":"Media","status":"down","since":"2026-12-20T10:30:15Z","lastCheckedAt":"2026-12-20T10:30:15Z","latencyMs":123,"uptime24h":0.9993}]}',
+    '{"generatedAt":"2026-12-20T10:30:15Z","overall":"degraded","site":{"title":"Example Status","description":"Uptime of Example services.","logoUrl":"/logo.svg"},"endpoints":[{"id":"website","name":"Website","group":"Public","status":"down","since":"2026-12-20T10:30:15Z","lastCheckedAt":"2026-12-20T10:30:15Z","latencyMs":123,"uptime24h":0.9993}]}',
   ],
   [
     'empty snapshot',
     statusSnapshotSchema,
-    '{"generatedAt":"2026-12-20T10:30:15Z","overall":"operational","endpoints":[]}',
+    '{"generatedAt":"2026-12-20T10:30:15Z","overall":"operational","site":{"title":"upcheck","description":"","logoUrl":null},"endpoints":[]}',
   ],
   [
     'history with a null latency',
     historyResponseSchema,
-    '{"endpointId":"immich","range":"24h","resolution":"raw","points":[{"t":"2026-12-20T10:30:15Z","uptime":1,"latencyMs":85},{"t":"2026-12-20T10:30:15Z","uptime":0,"latencyMs":null}]}',
+    '{"endpointId":"website","range":"24h","resolution":"raw","points":[{"t":"2026-12-20T10:30:15Z","uptime":1,"latencyMs":85},{"t":"2026-12-20T10:30:15Z","uptime":0,"latencyMs":null}]}',
   ],
   [
     'daily with a day without data',
     dailyResponseSchema,
-    '{"endpoints":[{"id":"immich","days":[{"date":"2026-12-19","uptime":null},{"date":"2026-12-20","uptime":0.75}]}]}',
+    '{"endpoints":[{"id":"website","days":[{"date":"2026-12-19","uptime":null},{"date":"2026-12-20","uptime":0.75}]}]}',
   ],
   [
     'ongoing and closed incidents',
     incidentsResponseSchema,
-    '{"incidents":[{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":null,"durationSec":null,"reason":"Connection refused"},{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":"2026-12-20T10:35:05Z","durationSec":290,"reason":"HTTP 502 Bad Gateway"}]}',
+    '{"incidents":[{"endpointId":"website","startedAt":"2026-12-20T10:30:15Z","endedAt":null,"durationSec":null,"reason":"Connection refused"},{"endpointId":"website","startedAt":"2026-12-20T10:30:15Z","endedAt":"2026-12-20T10:35:05Z","durationSec":290,"reason":"HTTP 502 Bad Gateway"}]}',
   ],
   ['no incidents', incidentsResponseSchema, '{"incidents":[]}'],
   [

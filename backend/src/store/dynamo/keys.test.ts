@@ -26,12 +26,12 @@ const t0 = Date.UTC(2026, 11, 20, 10) / 1000
 
 describe('keys', () => {
   it('follow the table layout', () => {
-    expect(endpointPK('immich')).toBe('EP#immich')
+    expect(endpointPK('website')).toBe('EP#website')
     expect(checkSK(t0)).toBe('C#1797760800')
     expect(hourSK(t0)).toBe('H#1797760800')
     expect(daySK('2026-12-20')).toBe('D#2026-12-20')
     expect(endpointIncidentSK(t0)).toBe('I#1797760800')
-    expect(incidentSK(t0, 'immich')).toBe('1797760800#immich')
+    expect(incidentSK(t0, 'website')).toBe('1797760800#website')
     expect(checkSK(42)).toBe('C#0000000042') // fixed width even for tiny values
   })
 

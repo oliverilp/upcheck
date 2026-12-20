@@ -5,8 +5,21 @@ backend/config.yaml
 # Dependencies (one pnpm workspace at the root)
 node_modules/
 
-# Build output
+# Build output and release artifacts (scripts/package.py)
 backend/dist/
+/dist/
+
+# Terraform / OpenTofu working files. Lock files belong to the deployment repo, not to a
+# reusable module or its examples.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+deploy/terraform/examples/*/artifacts/
+terraform.tfvars
+*.auto.tfvars
 
 # Task runner cache
 .task/

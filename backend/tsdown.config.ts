@@ -1,13 +1,8 @@
-import { fileURLToPath } from 'node:url'
-
 import { defineConfig, type UserConfig } from 'tsdown'
 
-import { embedConfig } from './build/embed-config.ts'
-
-const configPath = fileURLToPath(new URL('config.yaml', import.meta.url))
-
 // Every build is one self-contained ESM file per entry: all dependencies, the AWS SDK
-// included, are bundled in (dynamic imports too), and config.yaml is embedded.
+// included, are bundled in (dynamic imports too). No config is embedded: the checker reads
+// config.yaml at runtime, so one build serves every deployment.
 function bundle(entry: string, outDir: string, name: string, options: UserConfig = {}): UserConfig {
   return {
     entry: { [name]: entry },
@@ -17,7 +12,6 @@ function bundle(entry: string, outDir: string, name: string, options: UserConfig
     format: 'esm',
     fixedExtension: true,
     dts: false,
-    plugins: [embedConfig(configPath)],
     deps: { alwaysBundle: [/./], onlyBundle: false },
     outputOptions: { codeSplitting: false },
     ...options,

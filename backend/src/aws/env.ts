@@ -9,6 +9,8 @@ export const ENV = {
   statusKey: 'UPCHECK_STATUS_KEY',
   statusFile: 'UPCHECK_STATUS_FILE',
   ssmPrefix: 'UPCHECK_SSM_PREFIX',
+  configFile: 'UPCHECK_CONFIG_FILE',
+  configParameter: 'UPCHECK_CONFIG_PARAMETER',
   apiAddr: 'UPCHECK_API_ADDR',
   dynamoDbUrl: 'AWS_ENDPOINT_URL_DYNAMODB',
 } as const
@@ -19,6 +21,8 @@ export const DEFAULTS = {
   /** Relative to backend/: Vite serves web/public. */
   statusFile: '../web/public/status.json',
   ssmPrefix: '/upcheck/',
+  /** Relative to backend/. */
+  configFile: 'config.yaml',
   apiAddr: ':8080',
 } as const
 

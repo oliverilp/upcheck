@@ -6,7 +6,7 @@ import type { EndpointSearch, OverviewSearch } from '@/lib/search'
 describe('search params stay optional for links', () => {
   it('links to an endpoint without a search', () => {
     // Would fail to compile if `.default().catch()` made `range` required on the way in.
-    const options = linkOptions({ to: '/endpoints/$id', params: { id: 'immich' } })
+    const options = linkOptions({ to: '/endpoints/$id', params: { id: 'blog' } })
     expectTypeOf(options.to).toEqualTypeOf<'/endpoints/$id'>()
     linkOptions({ to: '/' })
     linkOptions({ to: '/endpoints/$id', params: { id: 'x' }, search: { range: '7d' } })

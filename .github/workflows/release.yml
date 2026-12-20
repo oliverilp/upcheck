@@ -1,0 +1,62 @@
+# Builds the release artifacts for a v* tag and publishes them as a GitHub release:
+# checker.zip and api.zip (Lambda bundles: nodejs24.x, arm64, handler index.handler),
+# web.tar.gz and SHA256SUMS. The builds are reproducible: `task package` on the tagged
+# commit with the same Node and pnpm gives the same checksums. No AWS credentials:
+# deploying is up to each user (deploy/terraform).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc # no cache: a release builds from scratch
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lambda zips
+        run: |
+          pnpm --filter @upcheck/backend build
+          python3 scripts/package.py lambdas
+
+      - name: Web tarball
+        run: |
+          pnpm --filter upcheck-web build
+          python3 scripts/package.py web
+
+      - name: Checksums
+        run: |
+          python3 scripts/package.py sums
+          cat dist/SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" \
+            dist/checker.zip dist/api.zip dist/web.tar.gz dist/SHA256SUMS \
+            --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}"

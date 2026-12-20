@@ -12,6 +12,7 @@ import {
 import { NotFound } from '@/components/common/not-found'
 import { EndpointPage } from '@/features/endpoint/endpoint-page'
 import { endpointSearchDefaults, endpointSearchSchema } from '@/lib/search'
+import { cachedSiteTitle } from '@/lib/site'
 import { pageTitle } from '@/lib/title'
 
 export const Route = createFileRoute('/endpoints/$id')({
@@ -50,7 +51,10 @@ export const Route = createFileRoute('/endpoints/$id')({
   head: ({ loaderData, match }) => ({
     meta: [
       {
-        title: pageTitle(match.status === 'notFound' ? 'Endpoint not found' : loaderData?.name),
+        title: pageTitle(
+          match.status === 'notFound' ? 'Endpoint not found' : loaderData?.name,
+          cachedSiteTitle(match.context.queryClient),
+        ),
       },
     ],
   }),

@@ -1,14 +1,13 @@
-// The API on this machine (`task be:dev:api`): listens on UPCHECK_API_ADDR (default :8080,
-// where Vite proxies /api) and refuses to run unless AWS_ENDPOINT_URL_DYNAMODB points at a
+// The API on this machine (`task dev:api`): listens on UPCHECK_API_ADDR (default :8080,
+// where Vite proxies /api), reads no config (endpoint ids come from the saved states) and refuses to run unless AWS_ENDPOINT_URL_DYNAMODB points at a
 // local DynamoDB (override with --allow-remote-aws).
 
 import { once } from 'node:events'
 import { parseArgs } from 'node:util'
 
 import { serve } from '@hono/node-server'
-import endpointIds from 'virtual:upcheck-endpoint-ids'
 
-import { createApi } from '../api/index.ts'
+import { cachedEndpointIds, createApi } from '../api/index.ts'
 import {
   createDynamoClient,
   createLogger,
@@ -30,15 +29,12 @@ async function main(): Promise<void> {
   const env = process.env
   requireLocalDynamoDB(env, values['allow-remote-aws'])
 
-  const app = createApi({
-    endpointIds,
-    store: createDynamoStore({
-      client: createDynamoClient(),
-      table: envOr(env, ENV.table, DEFAULTS.table),
-    }),
-    clock: () => new Date(),
-    logger,
+  const store = createDynamoStore({
+    client: createDynamoClient(),
+    table: envOr(env, ENV.table, DEFAULTS.table),
   })
+  const clock = () => new Date()
+  const app = createApi({ endpointIds: cachedEndpointIds({ store, clock }), store, clock, logger })
 
   const addr = envOr(env, ENV.apiAddr, DEFAULTS.apiAddr)
   const server = serve({ fetch: app.fetch, ...parseListenAddr(addr) })

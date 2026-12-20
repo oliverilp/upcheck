@@ -17,17 +17,17 @@ describe('parseConfig', () => {
   it('applies defaults', () => {
     const config = parseConfig(`
 endpoints:
-  - id: immich
-    name: Immich
-    group: Media
-    url: https://photos.example.com/
+  - id: website
+    name: Website
+    group: Public
+    url: https://www.example.com/
 `)
     expect(config.alerting).toEqual({ failureThreshold: 2, recoveryThreshold: 1, notifiers: [] })
-    expect(config.site.url).toBe('')
+    expect(config.site).toEqual({ url: '', title: 'upcheck', description: '', logoUrl: '' })
     const [endpoint] = config.endpoints
     expect(endpoint).toMatchObject({ method: 'GET', timeoutMs: 10_000, keyword: '' })
     expect(formatStatusRanges(endpoint?.expectedStatus ?? [])).toBe('200-399')
-    expect(findEndpoint(config, 'immich')?.name).toBe('Immich')
+    expect(findEndpoint(config, 'website')?.name).toBe('Website')
     expect(findEndpoint(config, 'nope')).toBeUndefined()
   })
 
@@ -35,20 +35,28 @@ endpoints:
     const config = parseConfig(`
 site:
   url: https://status.example.com/
+  title: '  Example Status  '
+  description: Uptime of Example's public services.
+  logoUrl: /logo.svg
 alerting:
   failureThreshold: 3
   recoveryThreshold: 2
   notifiers: [telegram, discord]
 endpoints:
-  - id: jellyfin
-    name: Jellyfin
-    group: Media
-    url: http://jellyfin.example.com/health
+  - id: api
+    name: API
+    group: Public
+    url: http://api.example.com/health
     method: head
     expectedStatus: [200, "204", "300-308"]
     timeout: 2500ms
 `)
-    expect(config.site.url).toBe('https://status.example.com') // trailing slash trimmed
+    expect(config.site).toEqual({
+      url: 'https://status.example.com', // trailing slash trimmed
+      title: 'Example Status', // trimmed
+      description: "Uptime of Example's public services.",
+      logoUrl: '/logo.svg',
+    })
     expect(config.alerting).toEqual({
       failureThreshold: 3,
       recoveryThreshold: 2,
@@ -74,6 +82,9 @@ endpoints:
     const message = configError(`
 site:
   url: status.example.com
+  title: ' '
+  description: ${'x'.repeat(LIMITS.maxSiteDescription + 1)}
+  logoUrl: //cdn.example.com/logo.svg
 alerting:
   failureThreshold: 0
   recoveryThreshold: 11
@@ -94,6 +105,9 @@ endpoints:
 `)
     for (const want of [
       'site.url: must be an absolute http(s) URL',
+      'site.title: must be 1 to 60 characters',
+      'site.description: must be at most 300 characters',
+      'site.logoUrl: must be an absolute http(s) URL or a path starting with /',
       'alerting.failureThreshold: must be between 1 and 10',
       'alerting.recoveryThreshold: must be between 1 and 10',
       'alerting.notifiers[0]: Invalid option',
@@ -110,6 +124,24 @@ endpoints:
     ]) {
       expect(message).toContain(want)
     }
+  })
+
+  it.each([
+    ['https://cdn.example.com/logo.png', true],
+    ['/logo.svg', true],
+    ['logo.svg', false],
+    ['javascript:alert(1)', false],
+  ])('logoUrl %s is valid: %s', (logoUrl, valid) => {
+    const yamlText = `site: {logoUrl: '${logoUrl}'}\nendpoints: [{id: a, name: A, group: G, url: 'https://example.com'}]\n`
+    if (valid) expect(parseConfig(yamlText).site.logoUrl).toBe(logoUrl)
+    else expect(configError(yamlText)).toContain('site.logoUrl')
+  })
+
+  it('limits the title length', () => {
+    const yamlText = (title: string) =>
+      `site: {title: '${title}'}\nendpoints: [{id: a, name: A, group: G, url: 'https://example.com'}]\n`
+    expect(parseConfig(yamlText('x'.repeat(LIMITS.maxSiteTitle))).site.title).toHaveLength(60)
+    expect(configError(yamlText('x'.repeat(LIMITS.maxSiteTitle + 1)))).toContain('site.title')
   })
 
   it('rejects a keyword on a HEAD check', () => {

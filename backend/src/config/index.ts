@@ -1,9 +1,18 @@
-// config.yaml: the monitored endpoints and alerting, validated with zod. The builds embed the
-// validated config (see build/embed-config.ts), so the composition roots import it from
-// 'virtual:upcheck-config' and never read a file at runtime.
+// config.yaml: the monitored endpoints, alerting and branding, validated with zod. The
+// checker reads it at runtime through a ConfigSource (a file locally, an SSM parameter in
+// Lambda) at the start of every run; the API never reads it.
 
 export { ConfigError, parseConfig } from './parse.ts'
 export {
+  createConfigReloader,
+  fileConfigSource,
+  ssmConfigSource,
+  type ConfigLoad,
+  type ConfigSource,
+  type GetParameter,
+} from './source.ts'
+export {
+  DEFAULT_SITE_TITLE,
   ENDPOINT_ID_PATTERN,
   LIMITS,
   NOTIFIER_NAMES,

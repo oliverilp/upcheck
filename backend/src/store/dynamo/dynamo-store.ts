@@ -168,6 +168,19 @@ export function createDynamoStore(deps: DynamoStoreDeps): Store {
       return new Map(items.map((item) => [item.SK, stateFromItem(item)]))
     },
 
+    // The keys of the STATE partition only: a fraction of a read unit.
+    async endpointIds(signal) {
+      const items = await queryAll<Pick<StateItem, 'SK'>>(
+        {
+          KeyConditionExpression: 'PK = :pk',
+          ExpressionAttributeValues: { ':pk': STATE_PK },
+          ProjectionExpression: 'SK',
+        },
+        signal,
+      ).catch(rethrow('query endpoint ids'))
+      return items.map((item) => item.SK).sort()
+    },
+
     // PutItem C#, then ADD to H# (returning the new totals) and D#: three writes, 3 WCU.
     async recordCheck(result, signal) {
       const options = { abortSignal: signal }

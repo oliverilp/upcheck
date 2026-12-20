@@ -18,14 +18,15 @@ import { CACHE, validQuery } from '../http.ts'
 /** Parallel reads, one per endpoint. */
 const READ_CONCURRENCY = 8
 
-/** `GET /api/daily?days=1..90`: the daily uptime of every endpoint, for the 90-day bars. */
+/** `GET /api/daily?days=1..90`: the daily uptime of every endpoint (by id), for the 90-day bars. */
 export function dailyRoutes({ endpointIds, store, clock }: ApiDeps) {
   return new Hono().get('/api/daily', validQuery(dailyQuerySchema), async (c) => {
     const { days } = c.req.valid('query')
     const today = startOfDay(toEpochSeconds(clock()))
     const first = today - (days - 1) * DAY
 
-    const endpoints = await mapWithConcurrency(endpointIds, READ_CONCURRENCY, async (id) => {
+    const ids = await endpointIds(c.req.raw.signal)
+    const endpoints = await mapWithConcurrency(ids, READ_CONCURRENCY, async (id) => {
       const rollups = await store
         .dailyRollups(id, utcDate(first), utcDate(today), c.req.raw.signal)
         .catch((error: unknown) => {
