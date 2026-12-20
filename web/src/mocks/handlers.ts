@@ -26,12 +26,22 @@ function apiError(status: number, code: ApiErrorCode, message: string) {
   return HttpResponse.json<ApiErrorBody>({ error: { code, message } }, { status })
 }
 
-/** The request's query string validated with a contract schema, or the 400 the API answers. */
+/**
+ * The request's query string validated with a contract schema, or the 400 the API answers.
+ * Like the API, a repeated parameter becomes a list, which the schema rejects.
+ */
 function parseQuery<Schema extends z.ZodMiniType>(
   request: Request,
   schema: Schema,
 ): z.output<Schema> | Response {
-  const result = schema.safeParse(Object.fromEntries(new URL(request.url).searchParams))
+  const params = new URL(request.url).searchParams
+  const query = Object.fromEntries(
+    [...new Set(params.keys())].map((key) => {
+      const values = params.getAll(key)
+      return [key, values.length === 1 ? values[0] : values]
+    }),
+  )
+  const result = schema.safeParse(query)
   if (result.success) return result.data
   return apiError(400, 'invalid_parameter', result.error.issues[0]?.message ?? 'invalid query')
 }
