@@ -282,10 +282,6 @@ the Go toolchain comes from `go.mod`, and the archives use fixed timestamps, per
 file order. CI runs on every pull request. Neither workflow has AWS credentials, and nothing
 in this repository deploys.
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
 ## License
 
 [MIT](LICENSE)
