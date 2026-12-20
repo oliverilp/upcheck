@@ -8,7 +8,6 @@ vars:
   # Tools run with `go run pkg@version`, so they stay out of app/go.mod.
   TYGO_VERSION: v0.2.21
   GOVULNCHECK_VERSION: v1.11.0
-  LAMBDA_FUNCS: api checker
 
 tasks:
   default:
@@ -105,19 +104,23 @@ tasks:
       - cd ../web && pnpm exec prettier --log-level warn --write src/api/types.ts
 
   build:
-    desc: Build the Lambda bootstraps (linux/arm64) into app/dist and print their SHA-256
-    dir: app
-    preconditions:
-      - sh: test -f config.yaml
-        msg: 'app/config.yaml is missing: copy app/config.example.yaml or run `task setup`'
-    env:
-      GOOS: linux
-      GOARCH: arm64
-      CGO_ENABLED: '0'
+    desc: 'Build the Lambda zips (linux/arm64, Go toolchain from go.mod) into dist/: checker.zip, api.zip'
     cmds:
-      - for: { var: LAMBDA_FUNCS }
-        cmd: go build -trimpath -buildvcs=false -tags lambda.norpc -ldflags="-s -w" -o dist/{{.ITEM}}/bootstrap ./cmd/{{.ITEM}}
-      - shasum -a 256 dist/*/bootstrap
+      - python3 scripts/package.py lambdas
+
+  package:
+    desc: 'Release artifacts in dist/: checker.zip, api.zip, web.tar.gz and SHA256SUMS (reproducible)'
+    cmds:
+      - task: build
+      - task: package:web
+      - python3 scripts/package.py sums
+
+  package:web:
+    desc: Build the web app and pack web/dist into dist/web.tar.gz
+    dir: web
+    cmds:
+      - pnpm build
+      - python3 ../scripts/package.py web
 
   check:
     desc: Everything CI should run for the backend (lint, unit tests, govulncheck)
