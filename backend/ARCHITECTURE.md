@@ -3,8 +3,8 @@
 upcheck's backend is two programs, the **checker** (probes endpoints once a minute, stores the
 results, publishes `status.json`, sends alerts) and the read-only **API** (history, daily uptime,
 incidents). Both are NestJS 12 apps. In AWS each is one Lambda; locally each is a Node process
-against DynamoDB Local. The Go backend in `../app` does the same and reads and writes the same
-table; this one is meant to replace it.
+against DynamoDB Local. It replaces the Go backend in `../app`: same config.yaml, table layout,
+routes and pages, but it doesn't copy Go's details (the API's error body, for one).
 
 If you know Spring Boot: a Nest **module** is a `@Configuration` with its `@Bean`s
 (`providers`), `@Injectable()` is `@Component`/`@Service`, constructor injection works the same
@@ -17,8 +17,8 @@ static module factories (`CheckerModule.forLambda()` / `forLocal()`) play the ro
 src/
   domain/        Pure logic, no Nest, no I/O: check results, flap protection, rollups,
                  history bucketing, UTC time helpers. Plain functions and types.
-  common/        Small shared helpers: Clock, JSON encoding like Go, Go durations, errors,
-                 concurrency limits, the JSON logger.
+  common/        Small shared helpers: Clock, durations, errors, concurrency limits, the JSON
+                 logger.
   config/        config.yaml (embedded at build time) parsed and validated with zod into
                  AppConfig; Environment for the env vars; the local-only DynamoDB guard.
   aws/           One module per AWS client: DynamoDbModule, S3Module, SsmModule.
@@ -29,8 +29,8 @@ src/
   secrets/       SecretsSource (token): notifier secrets from SSM in Lambda, env vars locally.
   publish/       Publisher (token): status.json to S3 in Lambda, to a file locally.
   checker/       CheckerModule and CheckerService.run(): one round of checks.
-  api/           ApiModule: one folder per route (controller, service, query and response DTOs),
-                 plus the error filter, JSON encoding and Go-style query parsing they share.
+  api/           ApiModule: one folder per route (controller, service, query DTO), plus the
+                 filter that keeps error responses out of the CDN cache.
   devseed/       DevSeedModule: creates the DynamoDB Local table and seeds a year of fake history.
   lambda/        The two Lambda handlers (dist/api/index.mjs, dist/checker/index.mjs).
   local/         The local programs: api, checker and devsetup (dist/local/*.mjs).
@@ -46,7 +46,7 @@ responses. The web app and the backend import the same schemas; types come from 
 1. **One module per feature**, in its own folder, named `<feature>.module.ts`. A module imports
    what it needs and exports only its tokens.
 2. **One class per file**, named after it in kebab case with Nest's suffixes:
-   `history.controller.ts`, `daily.service.ts`, `incidents-query.dto.ts`, `api-exception.filter.ts`.
+   `history.controller.ts`, `daily.service.ts`, `incidents-query.dto.ts`, `no-store-on-error.filter.ts`.
 3. **I/O sits behind an abstract class** used as the injection token (`CheckerStore`,
    `StoreReader`, `Prober`, `Notifier`, `Publisher`, `SecretsSource`, `Clock`). Services inject the
    abstract class; the module binds the implementation with `useClass`, `useFactory` or
@@ -58,22 +58,21 @@ responses. The web app and the backend import the same schemas; types come from 
    `toFile()`, `NotifyModule.forLambda()` / `forLocal()`). No `if (isLambda)` in services.
 5. **Pure logic is plain functions** in `domain/` (or next to the feature, like
    `buildSnapshot`), tested without Nest. Services orchestrate: read, call the functions, write.
-6. **Errors carry context like Go's `%w`**: `wrapError('daily rollups of a', error)`. Failure
-   reasons and public messages never contain URLs.
-7. **Behave like the Go backend.** Where the platform differs (query parsing, JSON escaping,
-   status texts, durations), a small helper reproduces Go's behaviour and says so in its comment.
+6. **Errors carry context**: `wrapError('daily rollups of a', error)` reads
+   "daily rollups of a: <cause>". Failure reasons and public messages never contain URLs.
+7. **Use the framework's defaults**: Nest's error body, Fastify's query parsing and JSON, zod's
+   validation messages. Write a helper only for what they don't do.
 
 ## Request flow in the API
 
 ```
-Fastify ─▶ ZodValidationPipe (query DTO) ─▶ KnownEndpointPipe ─▶ controller ─▶ service ─▶ StoreReader
-   ▲                                                                   │
-   └── JsonResponseInterceptor ◀── ZodSerializerInterceptor (contract) ◀┘
-any exception ─▶ ApiExceptionFilter ─▶ {"error":{"code","message"}}, Cache-Control: no-store
+Fastify ─▶ ZodValidationPipe (query DTO) ─▶ controller ─▶ service ─▶ StoreReader
+any exception ─▶ NoStoreOnErrorFilter ─▶ Nest's {"statusCode","message","error"}, Cache-Control: no-store
 ```
 
-The success `Cache-Control` is a `@Header` on each route. The filter also turns Nest's
-"no route" error into a JSON 404, or a 405 with `Allow: GET, HEAD` when the path exists for GET.
+The success `Cache-Control` is a `@Header` on each route. A failed query rule is Nest's 400, an
+unknown route its 404. Services check `ep` against `AppConfig` and throw `NotFoundException` for
+an unknown endpoint; the web app shows its "Endpoint not found" page for any 404.
 
 ## How to add an API route
 
@@ -82,16 +81,12 @@ Say `GET /api/summary?ep=<id>`:
 1. Add the response schema to `packages/contract/src/schemas.ts` and export its type.
 2. Create `src/api/summary/`:
    - `summary-query.dto.ts`: `class SummaryQueryDto extends createZodDto(z.object({ ... }))`.
-     Give every rule the error message the API should return (it becomes
-     `400 invalid_parameter`). Reuse `countParam` for 1..N integers.
-   - `summary-response.dto.ts`: `class SummaryResponseDto extends createZodDto(summaryResponseSchema)`.
+     Query values are text, so numbers are `z.coerce.number()`; a failed rule answers 400.
    - `summary.service.ts`: `@Injectable()`, injects `StoreReader` (and `Clock`, `AppConfig` if
-     needed), returns the contract type.
+     needed), returns the contract type, and throws `NotFoundException` for an unknown `ep`.
    - `summary.controller.ts`: `@Controller('api/summary')`, one `@Get()` with
-     `@Header('Cache-Control', CacheControl.summary)` and `@ZodSerializerDto(SummaryResponseDto)`;
-     add `KnownEndpointPipe` to `@Query(...)` if it takes `ep`.
-3. Add the cache value to `CacheControl` in `json-reply.ts`, and the controller and service to
-   `ApiModule`.
+     `@Header('Cache-Control', 'public, s-maxage=60')`, taking `@Query() query: SummaryQueryDto`.
+3. Add the controller and service to `ApiModule`.
 4. Test it in `api.test.ts` through `createTestApiApp(bulk)` and `app.inject(...)`.
 
 ## How to add a notifier
@@ -119,8 +114,7 @@ Say Slack, with a webhook URL secret:
    drift apart.
 4. Implement it in `store/dynamo/dynamo-store.ts`. Keys come from `dynamo/keys.ts` and item
    conversions from `dynamo/items.ts`; keep every read a `Query` (no `Scan`), and paginate with
-   `queryAll`. If you add an attribute or key prefix, update `docs/backend-spec.md` and the Go
-   store too, since both backends share the table.
+   `queryAll`. If you add an attribute or key prefix, describe it in `docs/backend-spec.md`.
 
 ## Tests
 

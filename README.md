@@ -4,8 +4,8 @@ A small uptime monitor and public status page. A checker probes your HTTP endpoi
 minute, keeps a year of history in DynamoDB and publishes a `status.json` snapshot. A
 read-only API serves history, daily uptime and incidents. A React page shows it all. In
 AWS, both Go programs run as arm64 Lambdas; locally, they run as ordinary processes against
-DynamoDB Local. `backend/` is a TypeScript (NestJS) rewrite of the Go backend that reads and
-writes the same table; see [TypeScript backend](#typescript-backend-backend).
+DynamoDB Local. `backend/` is a TypeScript (NestJS) rewrite of the Go backend that uses the
+same table; see [TypeScript backend](#typescript-backend-backend).
 
 ```
 web/                React status page (Vite). See web/README.md.
@@ -113,7 +113,8 @@ SecureStrings: `<prefix>telegram-bot-token`, `<prefix>telegram-chat-id` and
 One endpoint's failure doesn't stop the others. A failed alert doesn't undo the status
 change, so the same outage is never alerted twice.
 
-**API** (`GET` only; JSON errors `{"error":{"code","message"}}`):
+**API** (`GET` only; errors are JSON with `Cache-Control: no-store`, and the web app relies only
+on their status: 400 for a bad parameter, 404 for an unknown endpoint):
 
 | Route | Data | Cache-Control |
 |---|---|---|
@@ -122,7 +123,8 @@ change, so the same outage is never alerted twice.
 | `/api/incidents?limit=1..100&ep=<optional id>` | newest first, with `durationSec` | `public, s-maxage=60` |
 
 The JSON contract lives in `packages/contract`: zod schemas with types inferred from them,
-imported by `web/` and `backend/`. The Go structs in `app/internal/contract` follow it.
+imported by `web/` and `backend/`. The Go structs in `app/internal/contract` follow it, except
+for the error body (Go's is `{"error":{"code","message"}}`).
 
 **Storage**: one DynamoDB table (`PK`, `SK`, TTL on `ttl`, provisioned 5/5). Raw checks
 are kept 14 days and hourly rollups 400 days. Daily rollups, states and incidents are kept
@@ -133,8 +135,11 @@ access patterns.
 
 The same checker, API and dev setup as `app/`, written in TypeScript with NestJS 12 on Fastify.
 It reads and writes the same DynamoDB table with the same keys and TTLs, publishes the same
-`status.json` and answers the API byte for byte like the Go backend, so either can run against
-the other's data. `backend/ARCHITECTURE.md` explains the layout and how to extend it.
+`status.json` and serves the same API routes, so the status page works the same on either. It
+doesn't copy the Go backend's details where the framework's defaults are simpler: errors are
+Nest's `{"statusCode","message","error"}`, config.yaml durations are one number and unit
+(`10s`, `2500ms`), and config errors are zod's. `backend/ARCHITECTURE.md` explains the layout
+and how to extend it.
 
 ```bash
 nvm use           # Node 26
@@ -147,7 +152,7 @@ cd web && pnpm dev
 |---|---|
 | `task be:setup` | First-time setup, seeding with the TypeScript dev seed. |
 | `task be:dev` | DynamoDB Local, then the API and the checker together. |
-| `task be:dev:api` / `be:dev:checker` | One of them. `task be:dev:checker -- --once` runs a single round; the flags are the Go checker's (`--interval`, `--notify=log\|config`, `--allow-remote-aws`). |
+| `task be:dev:api` / `be:dev:checker` | One of them. `task be:dev:checker -- --once` runs a single round; the flags are the Go checker's (`--interval 15s`, `--notify=log\|config`, `--allow-remote-aws`). |
 | `task be:devsetup -- --seed` | Create the table and load a year of fake history (`--reset` deletes it first). |
 | `task be:test` / `be:test:integration` | Vitest unit tests; integration also runs the DynamoDB store against DynamoDB Local in Testcontainers. |
 | `task be:build` | Bundles `backend/dist/{api,checker}/index.mjs` (Lambda) and `backend/dist/local/*.mjs` with Rolldown. |
