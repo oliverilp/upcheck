@@ -1,6 +1,6 @@
+import type { EndpointSummary } from '@upcheck/contract'
 import { describe, expect, it } from 'vitest'
 
-import type { EndpointSummary } from '@/api/types'
 import { buildGroups, compareEndpoints, summarize } from '@/features/overview/endpoint-filters'
 
 const base = {

@@ -15,77 +15,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  go:
-    name: Go
+  node:
+    name: Backend, contract and web
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: app/go.mod
-          cache-dependency-path: app/go.sum
-
-      - run: go vet ./...
-
-      - name: Unit and integration tests (DynamoDB Local via testcontainers)
-        run: go test -race -tags integration ./...
-
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16.0
-          working-directory: app
-
-      - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... # GOVULNCHECK_VERSION in Taskfile.yml
-
-      - name: Lambda builds (linux/arm64)
-        working-directory: .
-        run: python3 scripts/package.py lambdas
-
-  web:
-    name: Web
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Typecheck, lint, format check, tests
+      - name: Typecheck, lint, format check, unit tests (packages/contract, backend, web)
         run: pnpm check
 
-      - run: pnpm build
+      - name: Integration tests (DynamoDB Local via testcontainers)
+        run: pnpm --filter @upcheck/backend exec vitest run --project integration
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: app/go.mod
-          cache-dependency-path: app/go.sum
-
-      - name: Contract types match the Go contract (run `task types` if this fails)
+      - name: Builds and release artifacts
         run: |
-          (cd ../app && go run github.com/gzuidhof/tygo@v0.2.21 generate) # TYGO_VERSION in Taskfile.yml
-          pnpm exec prettier --log-level warn --write src/api/types.ts
-          git diff --exit-code -- src/api/types.ts
+          pnpm --filter @upcheck/backend build
+          pnpm --filter upcheck-web build
+          python3 scripts/package.py lambdas
+          python3 scripts/package.py web
+          python3 scripts/package.py sums
 
   terraform:
     name: Terraform

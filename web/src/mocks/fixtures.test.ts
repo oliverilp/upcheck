@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest'
-
 import {
   dailyResponseSchema,
+  type HistoryRange,
   historyResponseSchema,
   incidentsResponseSchema,
   statusSnapshotSchema,
-} from '@/api/schemas'
-import type { HistoryRange } from '@/api/types'
+} from '@upcheck/contract'
+import { describe, expect, it } from 'vitest'
+
 import { buildDaily, buildHistory, buildIncidents, buildStatus, PROFILES } from '@/mocks/fixtures'
 import { SCENARIOS } from '@/mocks/scenarios'
 import { FIXED_NOW } from '@/test/time'

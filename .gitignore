@@ -1,9 +1,12 @@
 # Local secrets and your monitored endpoints (copy the committed examples)
 .env
-app/config.yaml
+backend/config.yaml
+
+# Dependencies (one pnpm workspace at the root)
+node_modules/
 
 # Build output and release artifacts (scripts/package.py)
-app/dist/
+backend/dist/
 /dist/
 
 # Terraform / OpenTofu working files. Lock files belong to the deployment repo, not to a
@@ -20,10 +23,6 @@ terraform.tfvars
 
 # Task runner cache
 .task/
-
-# Test output
-coverage.out
-*.coverprofile
 
 # OS and editors
 .DS_Store

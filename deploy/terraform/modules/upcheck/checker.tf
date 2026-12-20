@@ -84,8 +84,8 @@ resource "aws_lambda_function" "checker" {
   function_name = local.checker_function_name
   description   = "upcheck checker: probes the endpoints, stores results, publishes status.json, alerts"
   role          = aws_iam_role.checker.arn
-  runtime       = "provided.al2023"
-  handler       = "bootstrap"
+  runtime       = "nodejs24.x"
+  handler       = "index.handler"
   architectures = ["arm64"]
   memory_size   = var.checker_memory_mb
   timeout       = local.checker_timeout
@@ -108,7 +108,7 @@ resource "aws_lambda_function" "checker" {
   }
 
   logging_config {
-    log_format = "Text" # the binary already writes one JSON object per line
+    log_format = "Text" # Powertools Logger already writes one JSON object per line
     log_group  = aws_cloudwatch_log_group.checker.name
   }
 

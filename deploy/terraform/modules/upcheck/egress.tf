@@ -4,7 +4,7 @@
 #
 # The NAT uses its own ENI, so the Elastic IP and the private route stay put when the instance
 # is replaced. One AZ only: if the instance fails, every check fails and the alarms fire.
-# The API never goes in the VPC: response-streaming function URLs don't work there.
+# The API never goes in the VPC: it only talks to DynamoDB, so it needs no static IP.
 
 locals {
   egress          = var.static_egress_ip_enabled

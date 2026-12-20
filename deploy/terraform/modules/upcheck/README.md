@@ -23,8 +23,8 @@ flowchart LR
 | Part | Resources | Notes |
 |------|-----------|-------|
 | Site | private S3 bucket, CloudFront distribution, two origin access controls, two CloudFront Functions | Managed cache, origin-request and security-header policies only, so the distribution stays eligible for the Free and Pro flat-rate plans. |
-| API | Lambda (arm64), IAM function URL with response streaming | Reachable only through CloudFront. `dynamodb:Query` on the table is its only data permission. |
-| Checker | Lambda (arm64), EventBridge Scheduler schedule | Reads `config.yaml` from SSM on every run. Retries are off: a retry would count the same minute twice. |
+| API | Lambda (Node.js, arm64), IAM function URL | Reachable only through CloudFront. `dynamodb:Query` on the table is its only data permission. |
+| Checker | Lambda (Node.js, arm64), EventBridge Scheduler schedule | Reads `config.yaml` from SSM on every run. Retries are off: a retry would count the same minute twice. |
 | Data | DynamoDB table, provisioned 5/5 by default | Point-in-time recovery and deletion protection on by default. |
 | Config | SSM `String` parameter `/<name>/config` | Or pass `config_parameter_name` to manage it yourself. |
 | Alarms | SNS topic, CloudWatch alarms | Checker stopped, checker errors, API throttles, DynamoDB throttles, NAT status. |
@@ -118,7 +118,7 @@ Only the ones for the notifiers listed in `alerting.notifiers` are read.
 can allowlist one address. It costs about $7/month (t4g.nano + public IPv4) instead of the
 roughly $33 of a NAT gateway. It runs in one AZ: if the instance fails, every check fails,
 alerts can't be sent, and the checker-errors and NAT-status alarms fire. The API never runs
-in the VPC, because response-streaming function URLs don't work there.
+in the VPC: it only talks to DynamoDB, so it needs no static IP.
 
 ### Destroying
 

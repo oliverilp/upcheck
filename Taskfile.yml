@@ -4,11 +4,6 @@ version: '3'
 # Local settings and secrets (gitignored). Missing until `task setup` copies .env.example.
 dotenv: ['.env']
 
-vars:
-  # Tools run with `go run pkg@version`, so they stay out of app/go.mod.
-  TYGO_VERSION: v0.2.21
-  GOVULNCHECK_VERSION: v1.11.0
-
 tasks:
   default:
     silent: true
@@ -16,10 +11,11 @@ tasks:
       - '{{.TASK_EXE}} --list'
 
   setup:
-    desc: 'First-time setup: config.yaml, .env, DynamoDB Local, table with TTL, seed data'
+    desc: 'First-time setup: backend/config.yaml, .env, pnpm install, DynamoDB Local, table with TTL, seed data'
     cmds:
-      - test -f app/config.yaml || cp app/config.example.yaml app/config.yaml
+      - test -f backend/config.yaml || cp backend/config.example.yaml backend/config.yaml
       - test -f .env || cp .env.example .env
+      - pnpm install
       - task: db:up
       # A new task process, so it loads the .env that may have just been created.
       - '{{.TASK_EXE}} db:seed'
@@ -36,95 +32,79 @@ tasks:
 
   db:seed:
     desc: Create the local table (with TTL) if needed and load fake history
-    dir: app
+    dir: backend
     cmds:
-      - go run ./cmd/devsetup --seed
+      - task: build
+      - node dist/local/devsetup.mjs --seed
 
   db:reset:
     desc: Delete and recreate the local table, then seed it
-    dir: app
+    dir: backend
     cmds:
-      - go run ./cmd/devsetup --reset --seed
+      - task: build
+      - node dist/local/devsetup.mjs --reset --seed
+
+  build:
+    desc: 'Build the Lambda bundles (backend/dist/{api,checker}/index.mjs, nodejs24.x arm64) and the local ones (backend/dist/local)'
+    dir: backend
+    cmds:
+      - pnpm build
+      - shasum -a 256 dist/api/index.mjs dist/checker/index.mjs
 
   dev:
-    desc: 'DynamoDB Local + API (UPCHECK_API_ADDR, default :8080) + checker every 15s (run `pnpm dev` in web/ too)'
+    desc: 'DynamoDB Local + API (UPCHECK_API_ADDR, default :8080) + checker every 15s, rebuilt on change (run `pnpm dev` in web/ too)'
     cmds:
       - task: db:up
-      - task: dev:both
+      - task: build
+      - task: dev:all
 
-  dev:both:
+  dev:all:
     internal: true
     # deps run in parallel
-    deps: [dev:api, dev:checker]
+    deps: [dev:watch, dev:api, dev:checker]
+
+  dev:watch:
+    internal: true
+    dir: backend
+    cmds:
+      - pnpm exec tsdown --watch --no-clean --logLevel warn
 
   dev:api:
-    desc: Run the API locally (UPCHECK_API_ADDR, default :8080)
-    dir: app
+    desc: Run the API locally (UPCHECK_API_ADDR, default :8080); restarts when its bundle changes
+    dir: backend
     cmds:
-      - go run ./cmd/api
+      - node --enable-source-maps --watch-path=dist/local/api.mjs dist/local/api.mjs {{.CLI_ARGS}}
 
   dev:checker:
     desc: 'Run the checker locally (default --interval 15s; e.g. task dev:checker -- --once)'
-    dir: app
+    dir: backend
     cmds:
-      - go run ./cmd/checker {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}--interval 15s{{end}}
+      - node --enable-source-maps --watch-path=dist/local/checker.mjs dist/local/checker.mjs {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}--interval 15s{{end}}
 
   test:
-    desc: Unit tests (no Docker needed)
-    dir: app
+    desc: Backend unit tests (no Docker needed)
+    dir: backend
     cmds:
-      - go test -race ./...
+      - pnpm test
 
   test:integration:
-    desc: Unit and integration tests; starts DynamoDB Local with testcontainers (needs Docker)
-    dir: app
+    desc: Backend unit and integration tests; starts DynamoDB Local with testcontainers (needs Docker)
+    dir: backend
     cmds:
-      - go test -race -tags integration ./...
-
-  lint:
-    desc: golangci-lint v2 (install with `brew install golangci-lint`)
-    dir: app
-    preconditions:
-      - sh: command -v golangci-lint
-        msg: 'golangci-lint is not installed: brew install golangci-lint'
-    cmds:
-      - golangci-lint run ./...
-
-  vuln:
-    desc: govulncheck on the Go module
-    dir: app
-    cmds:
-      - go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...
-
-  types:
-    desc: Generate web/src/api/types.ts from app/internal/contract (tygo), then format it
-    dir: app
-    cmds:
-      - go run github.com/gzuidhof/tygo@{{.TYGO_VERSION}} generate
-      - cd ../web && pnpm exec prettier --log-level warn --write src/api/types.ts
-
-  build:
-    desc: 'Build the Lambda zips (linux/arm64, Go toolchain from go.mod) into dist/: checker.zip, api.zip'
-    cmds:
-      - python3 scripts/package.py lambdas
+      - pnpm test:integration
 
   package:
     desc: 'Release artifacts in dist/: checker.zip, api.zip, web.tar.gz and SHA256SUMS (reproducible)'
     cmds:
-      - task: build
-      - task: package:web
+      - pnpm --filter @upcheck/backend build
+      - pnpm --filter upcheck-web build
+      - python3 scripts/package.py lambdas
+      - python3 scripts/package.py web
       - python3 scripts/package.py sums
 
-  package:web:
-    desc: Build the web app and pack web/dist into dist/web.tar.gz
-    dir: web
-    cmds:
-      - pnpm build
-      - python3 ../scripts/package.py web
-
   check:
-    desc: Everything CI should run for the backend (lint, unit tests, govulncheck)
+    desc: Everything CI should run (typecheck, lint, format, unit tests) for the contract, the backend and web
     cmds:
-      - task: lint
-      - task: test
-      - task: vuln
+      - pnpm --filter @upcheck/contract check
+      - pnpm --filter @upcheck/backend check
+      - pnpm --filter upcheck-web check

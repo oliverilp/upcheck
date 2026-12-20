@@ -1,7 +1,6 @@
+import type { EndpointStatus, OverallStatus } from '@upcheck/contract'
 import { CircleCheckIcon, CircleHelpIcon, CircleXIcon, TriangleAlertIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-
-import type { EndpointStatus, OverallStatus } from '@/api/types'
 
 interface StatusMeta {
   label: string

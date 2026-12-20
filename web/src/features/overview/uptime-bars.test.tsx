@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { DailyUptime } from '@upcheck/contract'
 import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { DailyUptime } from '@/api/types'
 import { UptimeBars } from '@/features/overview/uptime-bars'
 import { dayLabel, summarizeDays } from '@/features/overview/uptime-days'
 import { formatUtcDay } from '@/lib/format'

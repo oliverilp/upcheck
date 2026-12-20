@@ -1,6 +1,6 @@
+import type { DailyUptime } from '@upcheck/contract'
 import { useId, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
-import type { DailyUptime } from '@/api/types'
 import { FloatingTip } from '@/components/common/floating-tip'
 import { dayLabel, summarizeDays } from '@/features/overview/uptime-days'
 import { formatUptime, formatUtcDay } from '@/lib/format'

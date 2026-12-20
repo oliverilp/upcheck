@@ -1,8 +1,8 @@
 # upcheck web
 
 The status page: a React single-page app that reads the checker's `status.json` snapshot and the
-read-only API (`/api/history`, `/api/daily`, `/api/incidents`). The JSON types in
-`src/api/types.ts` are generated from the Go contract (`task types` in the repository root).
+read-only API (`/api/history`, `/api/daily`, `/api/incidents`). Their schemas and types come
+from `@upcheck/contract` (`../packages/contract`), shared with the backend.
 
 One build serves every deployment. The title, description and logo come from `status.json`
 (`site`, set in the checker's `config.yaml`). Until it loads, or if it fails, the page shows
@@ -69,7 +69,7 @@ the endpoint page's charts.
 
 ```
 src/
-  api/          schemas (zod/mini), fetch client, query options
+  api/          fetch client, query options (schemas and types: @upcheck/contract)
   components/   layout (header, footer, banners), common pieces, ui/ (shadcn)
   features/     overview, endpoint (charts, stats, events), incidents
   lib/          formatting, time, status colours, search params, storage, theme

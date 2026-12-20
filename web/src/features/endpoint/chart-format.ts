@@ -1,4 +1,4 @@
-import type { HistoryRange } from '@/api/types'
+import type { HistoryRange } from '@upcheck/contract'
 
 // Axis ticks and point labels in the viewer's locale and time zone. Wider ranges drop the
 // clock time, because one point then covers an hour (7d, 30d) or two days (1y).

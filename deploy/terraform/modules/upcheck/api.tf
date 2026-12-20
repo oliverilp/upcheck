@@ -33,13 +33,13 @@ resource "aws_cloudwatch_log_group" "api" {
   tags              = var.tags
 }
 
-# Never in the VPC: function URLs don't support response streaming inside one.
+# Never in the VPC: it needs no egress, and a VPC would only add cold-start and NAT costs.
 resource "aws_lambda_function" "api" {
   function_name = local.api_function_name
   description   = "upcheck read-only API (/api/history, /api/daily, /api/incidents)"
   role          = aws_iam_role.api.arn
-  runtime       = "provided.al2023"
-  handler       = "bootstrap"
+  runtime       = "nodejs24.x"
+  handler       = "index.handler"
   architectures = ["arm64"]
   memory_size   = var.api_memory_mb
   timeout       = 10
@@ -77,7 +77,7 @@ resource "aws_lambda_function" "api" {
 resource "aws_lambda_function_url" "api" {
   function_name      = aws_lambda_function.api.function_name
   authorization_type = "AWS_IAM"
-  invoke_mode        = "RESPONSE_STREAM"
+  invoke_mode        = "BUFFERED" # responses are small JSON; streaming would bring nothing
 }
 
 # Function URLs created since October 2025 need both permissions. The second is limited to

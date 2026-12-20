@@ -36,6 +36,8 @@ describe('mock handlers enforce the contract', () => {
     '/api/daily?days=abc',
     '/api/incidents?limit=0',
     '/api/incidents?limit=101',
+    '/api/daily?days=2&days=3',
+    '/api/history?ep=website&range=24h&range=7d',
   ])('return 400 for invalid parameters: %s', async (path) => {
     const res = await get(path)
     expect(res.status).toBe(400)

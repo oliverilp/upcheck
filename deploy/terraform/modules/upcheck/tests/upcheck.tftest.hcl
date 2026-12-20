@@ -124,6 +124,15 @@ run "defaults" {
     error_message = "url should be the cloudfront.net domain"
   }
   assert {
+    condition = alltrue([for fn in [aws_lambda_function.checker, aws_lambda_function.api] :
+    fn.runtime == "nodejs24.x" && fn.handler == "index.handler" && one(fn.architectures) == "arm64"])
+    error_message = "both functions should run the Node bundles (nodejs24.x, index.handler, arm64)"
+  }
+  assert {
+    condition     = aws_lambda_function_url.api.invoke_mode == "BUFFERED" && aws_lambda_function.checker.timeout == 60
+    error_message = "the API should use a BUFFERED function URL and the checker a 60 s timeout"
+  }
+  assert {
     condition     = toset(keys(aws_lambda_function.api.environment[0].variables)) == toset(["UPCHECK_TABLE"])
     error_message = "the API should get the table name and nothing else"
   }

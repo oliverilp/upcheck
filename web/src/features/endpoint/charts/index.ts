@@ -1,6 +1,5 @@
+import type { HistoryPoint, HistoryRange } from '@upcheck/contract'
 import { lazy } from 'react'
-
-import type { HistoryPoint, HistoryRange } from '@/api/types'
 
 export interface ChartProps {
   points: readonly HistoryPoint[]

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { Incident } from '@upcheck/contract'
 import { CircleCheckIcon, ShieldCheckIcon } from 'lucide-react'
 
 import { INCIDENTS_PAGE_LIMIT, incidentsQuery, statusQuery } from '@/api/queries'
-import type { Incident } from '@/api/types'
 import { RelativeTime } from '@/components/common/relative-time'
 import { SectionState } from '@/components/common/section-state'
 import { Badge } from '@/components/ui/badge'

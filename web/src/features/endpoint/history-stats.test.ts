@@ -1,6 +1,6 @@
+import type { Incident } from '@upcheck/contract'
 import { describe, expect, it } from 'vitest'
 
-import type { Incident } from '@/api/types'
 import {
   buildEvents,
   latencyStats,

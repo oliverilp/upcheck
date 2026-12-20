@@ -1,7 +1,8 @@
 # Builds the release artifacts for a v* tag and publishes them as a GitHub release:
-# checker.zip, api.zip (linux/arm64 Lambda bootstraps), web.tar.gz and SHA256SUMS.
-# The builds are reproducible: `task package` on the tagged commit gives the same checksums
-# for the zips. No AWS credentials: deploying is up to each user (deploy/terraform).
+# checker.zip and api.zip (Lambda bundles: nodejs24.x, arm64, handler index.handler),
+# web.tar.gz and SHA256SUMS. The builds are reproducible: `task package` on the tagged
+# commit with the same Node and pnpm gives the same checksums. No AWS credentials:
+# deploying is up to each user (deploy/terraform).
 name: Release
 
 on:
@@ -26,28 +27,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: app/go.mod
-          cache: false # a release builds from scratch
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: .nvmrc # no cache: a release builds from scratch
+
+      - run: pnpm install --frozen-lockfile
 
       - name: Lambda zips
-        run: python3 scripts/package.py lambdas
+        run: |
+          pnpm --filter @upcheck/backend build
+          python3 scripts/package.py lambdas
 
       - name: Web tarball
-        working-directory: web
         run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-          python3 ../scripts/package.py web
+          pnpm --filter upcheck-web build
+          python3 scripts/package.py web
 
       - name: Checksums
         run: |

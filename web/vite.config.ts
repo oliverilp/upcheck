@@ -7,7 +7,7 @@ import { msw } from 'msw/vite'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-// The Go API listens on :8080 locally (UPCHECK_API_ADDR in .env). If it listens elsewhere,
+// The local API listens on :8080 by default. If it listens elsewhere (UPCHECK_API_ADDR),
 // set VITE_API_PROXY_TARGET in the shell or in .env.local.
 function apiProxy(mode: string) {
   const { VITE_API_PROXY_TARGET } = loadEnv(mode, process.cwd())

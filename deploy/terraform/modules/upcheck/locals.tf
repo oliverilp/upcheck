@@ -10,7 +10,7 @@ locals {
   checker_function_name = "${var.name}-checker"
   api_function_name     = "${var.name}-api"
   status_key            = "status.json"
-  checker_timeout       = 30 # probes take at most 15 s; the run ends 2 s before this
+  checker_timeout       = 60 # a run stops itself after 50 s (RUN_TIMEOUT_MS)
 
   lambda_from_s3 = var.lambda_s3_bucket != null
   custom_domain  = var.domain_name != null && var.route53_zone_id != null # one without the other fails a precondition
