@@ -3,13 +3,15 @@
 A small uptime monitor and public status page. A checker probes your HTTP endpoints every
 minute, keeps a year of history in DynamoDB and publishes a `status.json` snapshot. A
 read-only API serves history, daily uptime and incidents. A React page shows it all. In
-AWS, both Go programs run as arm64 Lambdas; locally, they run as ordinary processes against
-DynamoDB Local.
+AWS, both programs run as arm64 Lambdas; locally, they run as ordinary processes against
+DynamoDB Local. There are two interchangeable backends: the original in Go (`app/`) and a
+TypeScript port (`backend/`) that reads and writes the same table and `status.json`.
 
 ```
 web/                React status page (Vite). See web/README.md.
 packages/contract/  The API contract: zod schemas and types shared by web/ and backend/.
 app/                Go backend: cmd/checker, cmd/api, cmd/devsetup, internal/...
+backend/            TypeScript backend (Hono, Lambda nodejs24.x). See backend/ARCHITECTURE.md.
 docs/               backend-spec.md (contract and data model), gatus-frontend-analysis.md
 ```
 
@@ -19,7 +21,7 @@ docs/               backend-spec.md (contract and data model), gatus-frontend-an
 - Docker, for DynamoDB Local and the integration tests
 - [Task](https://taskfile.dev) (`brew install go-task`)
 - golangci-lint v2, for `task lint` only (`brew install golangci-lint`)
-- Node 26 and pnpm 12 for the web app (see `web/README.md`)
+- Node 26 and pnpm 12 for the web app and the TypeScript backend (see `web/README.md`)
 
 ## Quick start
 
@@ -126,6 +128,67 @@ keep producing the same JSON.
 are kept 14 days and hourly rollups 400 days. Daily rollups, states and incidents are kept
 indefinitely. Every read is a Query. See `docs/backend-spec.md` for the key layout and
 access patterns.
+
+## TypeScript backend (`backend/`)
+
+A port of the Go backend to TypeScript, written as a [Hono](https://hono.dev) app in a
+functional style. It has no classes, and its dependencies are passed in explicitly.
+[`backend/ARCHITECTURE.md`](backend/ARCHITECTURE.md) has the folder map, the rules, and
+how to add a route, a notifier or a store method.
+
+It behaves like the Go version:
+
+- the same DynamoDB key layout, attributes and TTLs;
+- the same `status.json`;
+- byte-identical API responses, headers included;
+- the same checker rules, probe reasons, config format, env vars and flags.
+
+`backend/scripts/parity/` checks this against the Go backend. Both backends can run against
+one table, but not at the same time: only one checker should run.
+
+```bash
+task be:setup     # backend/config.yaml and .env from the examples, DynamoDB Local, pnpm install, table, fake history
+task be:dev       # API on UPCHECK_API_ADDR and the checker every 15 s, rebuilt when the code changes
+cd web && pnpm dev
+```
+
+| Task | What it does |
+|---|---|
+| `task be:dev:api` / `task be:dev:checker` | One of them; `task be:dev:checker -- --once` runs a single round. |
+| `task be:db:seed` / `be:db:reset` | Create (or recreate) the local table and load a year of fake history. |
+| `task be:test` | Unit tests (Vitest). No Docker needed. |
+| `task be:test:integration` | Also runs the shared store suite against DynamoDB Local 3.3.0 in Testcontainers. |
+| `task be:build` | Builds `backend/dist/api/index.mjs` and `backend/dist/checker/index.mjs` (plus the local bundles in `backend/dist/local/`) and prints their SHA-256. |
+| `task be:check` | Typecheck, ESLint, Prettier and unit tests, for the backend and `packages/contract`. |
+
+`backend/config.yaml` (gitignored, copied from `backend/config.example.yaml`) has the same
+format as `app/config.yaml`. It is validated and embedded **at build time**, so a missing
+or invalid config fails `task be:build` rather than the first start. Rebuild after editing
+it; `task be:dev` does that by itself.
+
+DynamoDB Local's host port can be moved with `UPCHECK_DYNAMODB_PORT` in `.env` (keep
+`AWS_ENDPOINT_URL_DYNAMODB` in step). That lets several checkouts run side by side.
+
+### Deploying the TypeScript backend
+
+Everything in the next section still applies, except:
+
+- **Runtime.** Both functions use **`nodejs24.x` on arm64**, with handler
+  **`index.handler`**. Each deployment zip holds a single file:
+  `backend/dist/api/index.mjs` or `backend/dist/checker/index.mjs`. Every dependency is
+  bundled, including the AWS SDK.
+- **API function.** It keeps the function URL with **InvokeMode `RESPONSE_STREAM`**
+  (Hono's `streamHandle`). CloudFront and the cache key don't change.
+- **Checker function.** Give it a timeout of at least 60 s, since a run stops itself after
+  50 s. It reads the SSM parameters during init, so the init phase needs the same
+  `ssm:GetParameters` and `kms:Decrypt` permissions.
+- **Unchanged.** The environment variables, IAM permissions, EventBridge schedule (async
+  retries 0) and memory size stay the same.
+- **Log format.** Logs are JSON from Powertools Logger, not Go's slog. The fields are
+  `level`, `message`, `timestamp` and `service`, instead of `level`, `msg` and `time`.
+  Log metric filters or alarms that match on `msg` need updating. The messages themselves
+  (`run failed`, `state_change`, `alert`, `notifier setup failed`) and their attributes
+  are the same.
 
 ## Deploying (not in this repo yet)
 
