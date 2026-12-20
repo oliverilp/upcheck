@@ -5,6 +5,7 @@ export { alertText, humanDuration, type Alert } from './alert.ts'
 export {
   combineNotifiers,
   createDiscordNotifier,
+  createHoldingNotifier,
   createLogNotifier,
   createTelegramNotifier,
   NOTIFY_TIMEOUT_MS,

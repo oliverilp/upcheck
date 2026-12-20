@@ -51,6 +51,22 @@ export function createLogNotifier(logger: Logger): Notifier {
 }
 
 /**
+ * Sends nothing and fails every alert as "retry later", so the checker keeps it owed: for
+ * when no notifier could be set up (SSM unreachable, say). Without it an empty set of
+ * notifiers would count every alert as delivered.
+ */
+export function createHoldingNotifier(reason: Error): Notifier {
+  return {
+    notify: () =>
+      Promise.reject(
+        new NotifierError(`held until the notifiers work: ${reason.message}`, {
+          retryAfterMs: Number.POSITIVE_INFINITY,
+        }),
+      ),
+  }
+}
+
+/**
  * Sends every alert through several notifiers at once, each with its own timeout. One
  * failing doesn't stop the others; the failures are joined into one NotifierError that
  * asks for the longest Retry-After any of them got.

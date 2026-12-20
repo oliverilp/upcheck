@@ -5,8 +5,17 @@ import {
   isLocalUrl,
   parseListenAddr,
   RemoteAwsError,
+  requireEnv,
   requireLocalDynamoDB,
 } from './index.ts'
+
+describe('requireEnv', () => {
+  it('returns the value or names what is missing', () => {
+    expect(requireEnv({ UPCHECK_BUCKET: 'site' }, 'UPCHECK_BUCKET')).toBe('site')
+    expect(() => requireEnv({}, 'UPCHECK_BUCKET')).toThrow('UPCHECK_BUCKET is not set')
+    expect(() => requireEnv({ UPCHECK_BUCKET: '' }, 'UPCHECK_BUCKET')).toThrow('is not set')
+  })
+})
 
 describe('requireLocalDynamoDB', () => {
   it.each([

@@ -28,6 +28,13 @@ export function envOr(env: Env, name: string, fallback: string): string {
   return value === undefined || value === '' ? fallback : value
 }
 
+/** The variable; throws when it is unset or empty, naming it. */
+export function requireEnv(env: Env, name: string): string {
+  const value = env[name]
+  if (value === undefined || value === '') throw new Error(`${name} is not set`)
+  return value
+}
+
 /** A local run would have reached real AWS. */
 export class RemoteAwsError extends Error {
   override name = 'RemoteAwsError'

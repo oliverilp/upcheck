@@ -9,6 +9,7 @@ export {
   isLocalUrl,
   parseListenAddr,
   RemoteAwsError,
+  requireEnv,
   requireLocalDynamoDB,
   type Env,
 } from './env.ts'
