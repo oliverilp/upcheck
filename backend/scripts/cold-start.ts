@@ -1,6 +1,6 @@
 // Local cold start of the Lambda bundles: in a fresh Node process, import the bundle (the
-// Lambda init phase) and finish the first invocation against DynamoDB Local, through a
-// fake Lambda runtime. Repeats in new processes and prints the median.
+// Lambda init phase) and finish the first invocation against DynamoDB Local. Repeats in
+// new processes and prints the median.
 //
 //   task db:up && task be:build && node scripts/cold-start.ts [runs]
 //
@@ -10,7 +10,6 @@
 import { spawnSync } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { Writable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
 const [mode = 'all', runsArg = '5'] = process.argv.slice(2)
@@ -57,12 +56,6 @@ async function measure(fn: 'api' | 'checker'): Promise<{ initMs: number; invokeM
   await new Promise<void>((resolve) => s3.listen(0, '127.0.0.1', resolve))
   const address = s3.address()
   process.env.AWS_ENDPOINT_URL_S3 = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
-  Object.assign(globalThis, {
-    awslambda: {
-      streamifyResponse: (handler: unknown) => handler,
-      HttpResponseStream: { from: (stream: Writable) => stream },
-    },
-  })
   const begin = performance.now()
   const module = (await import(pathToFileURL(`dist/${fn}/index.mjs`).href)) as {
     handler: (...args: unknown[]) => Promise<unknown>
@@ -70,14 +63,7 @@ async function measure(fn: 'api' | 'checker'): Promise<{ initMs: number; invokeM
   const imported = performance.now()
   const context = { getRemainingTimeInMillis: () => 60_000 }
   if (fn === 'api') {
-    const body: Buffer[] = []
-    const stream = new Writable({
-      write(chunk: Buffer, _encoding, done) {
-        body.push(chunk)
-        done()
-      },
-    })
-    await module.handler(
+    const response = (await module.handler(
       {
         version: '2.0',
         rawPath: '/api/daily',
@@ -86,11 +72,9 @@ async function measure(fn: 'api' | 'checker'): Promise<{ initMs: number; invokeM
         requestContext: { http: { method: 'GET', path: '/api/daily', sourceIp: '127.0.0.1' } },
         isBase64Encoded: false,
       },
-      stream,
       context,
-    )
-    if (!Buffer.concat(body).toString().startsWith('{"endpoints":'))
-      throw new Error('unexpected API answer')
+    )) as { body?: string }
+    if (!response.body?.startsWith('{"endpoints":')) throw new Error('unexpected API answer')
   } else {
     await module.handler({}, context)
   }

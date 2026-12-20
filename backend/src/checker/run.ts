@@ -23,7 +23,6 @@ import {
   mapWithConcurrency,
   startOfHour,
   toEpochSeconds,
-  toGoJson,
   toRfc3339,
   wrapError,
   type Clock,
@@ -156,7 +155,7 @@ export async function runChecker(deps: CheckerDeps, signal?: AbortSignal): Promi
   const endpointStates = new Map(runs.map((run) => [run.state.endpointId, run.state]))
   const snapshot = buildSnapshot(config, endpointStates, uptime, toEpochSeconds(clock()))
   try {
-    await publisher.publish(toGoJson(snapshot), signal)
+    await publisher.publish(JSON.stringify(snapshot), signal)
   } catch (error) {
     errors.push(wrapError('publish status.json', error))
   }

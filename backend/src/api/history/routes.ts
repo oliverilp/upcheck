@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 
 import { parseUtcDate, toEpochSeconds, utcDate } from '../../shared/index.ts'
 import type { ApiDeps } from '../deps.ts'
-import { CACHE, sendJson, unknownEndpoint, validQuery } from '../http.ts'
+import { CACHE, unknownEndpoint, validQuery } from '../http.ts'
 
 import { bucketsOfChecks, downsample, SERIES_SPECS, seriesFrom, type Bucket } from './series.ts'
 
@@ -42,6 +42,6 @@ export function historyRoutes({ config, store, clock }: ApiDeps) {
       resolution: spec.resolution,
       points: downsample(buckets, from, spec.step),
     }
-    return sendJson(c, 200, CACHE.history, body)
+    return c.json(body, 200, { 'Cache-Control': CACHE.history })
   })
 }

@@ -1,7 +1,7 @@
-// The API in AWS Lambda, behind a function URL with InvokeMode RESPONSE_STREAM (handler
-// `index.handler`). Everything is built once per cold start; see ARCHITECTURE.md.
+// The API in AWS Lambda, behind a function URL (handler `index.handler`). Everything is
+// built once per cold start; see ARCHITECTURE.md.
 
-import { streamHandle } from '@hono/aws-lambda'
+import { handle } from '@hono/aws-lambda'
 import config from 'virtual:upcheck-config'
 
 import { createApi } from '../api/index.ts'
@@ -18,4 +18,4 @@ const app = createApi({
   logger: createLogger('upcheck-api'),
 })
 
-export const handler = streamHandle(app)
+export const handler = handle(app)

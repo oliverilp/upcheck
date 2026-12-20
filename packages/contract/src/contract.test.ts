@@ -12,7 +12,7 @@ import {
   statusSnapshotSchema,
 } from './index.ts'
 
-// The exact bytes the backend writes (the same cases as the Go contract's wire-format test).
+// JSON as the backend writes it.
 // Parsing and serialising again must give the same JSON: the schemas know every field.
 const wireFormat: [string, z.ZodMiniType, string][] = [
   [

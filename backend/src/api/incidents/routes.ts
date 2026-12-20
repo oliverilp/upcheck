@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 
 import { toRfc3339 } from '../../shared/index.ts'
 import type { ApiDeps } from '../deps.ts'
-import { CACHE, sendJson, unknownEndpoint, validQuery } from '../http.ts'
+import { CACHE, unknownEndpoint, validQuery } from '../http.ts'
 
 /** `GET /api/incidents?limit=1..100&ep=<optional id>`: the latest incidents, newest first. */
 export function incidentsRoutes({ config, store }: ApiDeps) {
@@ -24,6 +24,6 @@ export function incidentsRoutes({ config, store }: ApiDeps) {
         reason: incident.reason,
       })),
     }
-    return sendJson(c, 200, CACHE.incidents, body)
+    return c.json(body, 200, { 'Cache-Control': CACHE.incidents })
   })
 }

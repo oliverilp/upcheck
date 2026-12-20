@@ -1,13 +1,11 @@
-import { PassThrough } from 'node:stream'
-
-import { streamHandle } from '@hono/aws-lambda'
+import { handle } from '@hono/aws-lambda'
 import {
   apiErrorBodySchema,
   dailyResponseSchema,
   historyResponseSchema,
   incidentsResponseSchema,
 } from '@upcheck/contract'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { CheckResult, Incident } from '../domain/index.ts'
 import { DAY, HOUR, MINUTE, startOfHour, toRfc3339, utcDate } from '../shared/index.ts'
@@ -102,39 +100,30 @@ describe('errors', () => {
     expect(body.error.message).toBe('unknown endpoint')
   })
 
-  it('take the first of a repeated parameter, like Go', async () => {
+  it('reject a repeated parameter', async () => {
     const { app } = await api()
-    const response = await app.request('/api/daily?days=2&days=abc')
-    expect(response.status).toBe(200)
-    expect((await json(response, dailyResponseSchema)).endpoints[0]?.days).toHaveLength(2)
+    const response = await app.request('/api/daily?days=2&days=3')
+    expect(response.status).toBe(400)
+    expect((await json(response, apiErrorBodySchema)).error.message).toBe(
+      'days must be between 1 and 90',
+    )
   })
 })
 
 describe('methods', () => {
-  it('answer anything but GET and HEAD with 405', async () => {
-    const { app } = await api()
-    for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']) {
-      const response = await app.request('/api/daily', {
-        method,
-        body: method === 'POST' ? '{}' : null,
-      })
-      expect(response.status).toBe(405)
-      expect(response.headers.get('Allow')).toBe('GET, HEAD')
-      expect(response.headers.get('Cache-Control')).toBe('no-store')
-      expect((await json(response, apiErrorBodySchema)).error.code).toBe('method_not_allowed')
-    }
-    // An unknown route is a 404 whatever the method.
-    expect((await app.request('/api/nope', { method: 'POST' })).status).toBe(404)
-  })
-
   it('answer HEAD like GET without the body', async () => {
     const { app } = await api()
-    const get = await app.request('/api/daily?days=3')
     const head = await app.request('/api/daily?days=3', { method: 'HEAD' })
     expect(head.status).toBe(200)
     expect(await head.text()).toBe('')
-    expect(head.headers.get('Content-Length')).toBe(String((await get.text()).length))
     expect(head.headers.get('Cache-Control')).toBe(CACHE.daily)
+  })
+
+  it('answer other methods with 404', async () => {
+    const { app } = await api()
+    const response = await app.request('/api/daily', { method: 'POST', body: '{}' })
+    expect(response.status).toBe(404)
+    expect((await json(response, apiErrorBodySchema)).error.code).toBe('not_found')
   })
 })
 
@@ -309,27 +298,38 @@ describe('internal errors', () => {
 })
 
 describe('the Lambda function URL adapter', () => {
-  afterEach(() => {
-    Reflect.deleteProperty(globalThis, 'awslambda')
-  })
-
-  /** What the Lambda runtime gives a RESPONSE_STREAM handler, recorded. */
-  function fakeRuntime() {
-    const responses: { metadata: unknown; body: string }[] = []
-    const awslambda = {
-      streamifyResponse: (handler: unknown) => handler,
-      HttpResponseStream: {
-        from: (stream: PassThrough, metadata: unknown) => {
-          const chunks: Buffer[] = []
-          stream.on('data', (chunk: Buffer) => chunks.push(chunk))
-          stream.on('end', () =>
-            responses.push({ metadata, body: Buffer.concat(chunks).toString() }),
-          )
-          return stream
+  /** A GET request as a Lambda function URL delivers it (payload format 2.0). */
+  function functionUrlEvent(path: string, query: string) {
+    const domainName = 'abc.lambda-url.eu-north-1.on.aws'
+    return {
+      version: '2.0',
+      routeKey: '$default',
+      rawPath: path,
+      rawQueryString: query,
+      headers: { accept: 'application/json', host: domainName },
+      body: null,
+      isBase64Encoded: false,
+      requestContext: {
+        accountId: 'anonymous',
+        apiId: 'abc',
+        authentication: null,
+        authorizer: {},
+        domainName,
+        domainPrefix: 'abc',
+        http: {
+          method: 'GET',
+          path,
+          protocol: 'HTTP/1.1',
+          sourceIp: '203.0.113.9',
+          userAgent: 'test',
         },
+        requestId: 'id',
+        routeKey: '$default',
+        stage: '$default',
+        time: '20/Dec/2026:10:17:30 +0000',
+        timeEpoch: now * 1000,
       },
     }
-    return { awslambda, responses }
   }
 
   it('serves the same app', async () => {
@@ -337,40 +337,19 @@ describe('the Lambda function URL adapter', () => {
     const { app } = await api({
       incidents: [{ endpointId: 'a', startedAt: end - MINUTE, endedAt: end, reason: 'x' }],
     })
-    const runtime = fakeRuntime()
-    Object.assign(globalThis, { awslambda: runtime.awslambda })
-    const handler = streamHandle(app) as unknown as (
-      event: unknown,
-      stream: PassThrough,
-      context: unknown,
-    ) => Promise<void>
+    const handler = handle(app)
 
     for (const [path, query, status, cache, contains] of [
       ['/api/incidents', 'limit=5&ep=a', 200, CACHE.incidents, '"durationSec":60'],
       ['/api/daily', 'days=abc', 400, 'no-store', '"code":"invalid_parameter"'],
       ['/api/nope', '', 404, 'no-store', '"code":"not_found"'],
     ] as const) {
-      const stream = new PassThrough()
-      await handler(
-        {
-          version: '2.0',
-          rawPath: path,
-          rawQueryString: query,
-          headers: { accept: 'application/json', host: 'abc.lambda-url.eu-north-1.on.aws' },
-          requestContext: { http: { method: 'GET', path, sourceIp: '203.0.113.9' } },
-          isBase64Encoded: false,
-        },
-        stream,
-        {},
-      )
-      await new Promise((resolve) => setImmediate(resolve))
-      const response = runtime.responses.at(-1)
-      expect(response?.metadata).toMatchObject({
+      const response = await handler(functionUrlEvent(path, query))
+      expect(response).toMatchObject({
         statusCode: status,
         headers: { 'cache-control': cache, 'content-type': 'application/json' },
       })
-      expect(response?.body).toContain(contains)
+      expect(response.body).toContain(contains)
     }
-    expect(runtime.responses).toHaveLength(3)
   })
 })

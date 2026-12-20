@@ -13,7 +13,7 @@ import {
 } from '../../shared/index.ts'
 import type { DatedRollup } from '../../store/index.ts'
 import type { ApiDeps } from '../deps.ts'
-import { CACHE, sendJson, validQuery } from '../http.ts'
+import { CACHE, validQuery } from '../http.ts'
 
 /** Parallel reads, one per endpoint. */
 const READ_CONCURRENCY = 8
@@ -38,7 +38,7 @@ export function dailyRoutes({ config, store, clock }: ApiDeps) {
       },
     )
     const body: DailyResponse = { endpoints }
-    return sendJson(c, 200, CACHE.daily, body)
+    return c.json(body, 200, { 'Cache-Control': CACHE.daily })
   })
 }
 
