@@ -1,0 +1,46 @@
+# upcheck configuration. Copy to config.yaml (gitignored) and list your own endpoints.
+# The backend embeds config.yaml in every build (both Lambda bundles and the local ones),
+# so rebuild after editing it.
+#
+# Endpoint fields:
+#   id              slug (a-z, 0-9, -), stable: it keys the stored history
+#   name, group     shown on the status page
+#   url             absolute http(s) URL. Never shown publicly. The Lambda checker probes
+#                   from the internet, so it must be reachable from there.
+#   method          GET (default) or HEAD
+#   expectedStatus  list of codes and "min-max" ranges (default ["200-399"]); redirects
+#                   are not followed
+#   timeout         1s..15s (default 10s)
+#   keyword         optional text that must appear in the first 1 MiB of the body (GET only)
+
+site:
+  # Public URL of the status page. Optional; alerts link to it when set.
+  url: http://localhost:5173
+
+alerting:
+  failureThreshold: 2 # consecutive failed checks before an endpoint counts as down
+  recoveryThreshold: 1 # consecutive successful checks before it counts as up again
+  notifiers: [] # any of: telegram, discord (secrets from .env locally, SSM in Lambda)
+
+endpoints:
+  - id: example
+    name: Example Domain
+    group: Public
+    url: https://example.com
+    keyword: Example Domain
+
+  - id: iana
+    name: IANA
+    group: Public
+    url: https://www.iana.org/help/example-domains
+    method: HEAD
+    expectedStatus: [200]
+    timeout: 5s
+
+  # Down until something listens on :9999. Try `python3 -m http.server 9999` to see an
+  # incident close, and stop it again to see one open.
+  - id: local-demo
+    name: Local demo
+    group: Local
+    url: http://localhost:9999
+    timeout: 3s

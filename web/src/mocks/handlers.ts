@@ -1,7 +1,14 @@
+import {
+  dailyQuerySchema,
+  historyQuerySchema,
+  incidentsQuerySchema,
+  type ApiErrorBody,
+  type ApiErrorCode,
+} from '@upcheck/contract'
 import { delay } from 'msw'
 import { http, HttpResponse } from 'msw/http'
+import type * as z from 'zod/mini'
 
-import type { ApiErrorBody, HistoryRange } from '@/api/types'
 import {
   buildDaily,
   buildHistory,
@@ -11,13 +18,32 @@ import {
 } from '@/mocks/fixtures'
 import type { Scenario } from '@/mocks/scenarios'
 
-// Handlers enforce contract v1: 400 for invalid parameters, 404 for unknown endpoint ids,
-// errors in the `{"error":{"code","message"}}` shape, and the contract's Cache-Control headers.
+// Handlers enforce contract v1 like the backend: the contract's query schemas (400 for
+// invalid parameters), 404 for unknown endpoint ids, errors in the
+// `{"error":{"code","message"}}` shape, and the contract's Cache-Control headers.
 
-const RANGES: readonly HistoryRange[] = ['24h', '7d', '30d', '1y']
-
-function apiError(status: number, code: string, message: string) {
+function apiError(status: number, code: ApiErrorCode, message: string) {
   return HttpResponse.json<ApiErrorBody>({ error: { code, message } }, { status })
+}
+
+/**
+ * The request's query string validated with a contract schema, or the 400 the API answers.
+ * Like the API, a repeated parameter becomes a list, which the schema rejects.
+ */
+function parseQuery<Schema extends z.ZodMiniType>(
+  request: Request,
+  schema: Schema,
+): z.output<Schema> | Response {
+  const params = new URL(request.url).searchParams
+  const query = Object.fromEntries(
+    [...new Set(params.keys())].map((key) => {
+      const values = params.getAll(key)
+      return [key, values.length === 1 ? values[0] : values]
+    }),
+  )
+  const result = schema.safeParse(query)
+  if (result.success) return result.data
+  return apiError(400, 'invalid_parameter', result.error.issues[0]?.message ?? 'invalid query')
 }
 
 /** What CloudFront returns when the Lambda behind /api/* is failing: an HTML error page. */
@@ -26,13 +52,6 @@ function gatewayError() {
     status: 502,
     headers: { 'Content-Type': 'text/html' },
   })
-}
-
-function parseIntParam(value: string | null, fallback: number, max: number): number | null {
-  if (value === null) return fallback
-  if (!/^\d+$/.test(value)) return null
-  const n = Number(value)
-  return n >= 1 && n <= max ? n : null
 }
 
 export function createHandlers(getScenario: () => Scenario) {
@@ -59,17 +78,13 @@ export function createHandlers(getScenario: () => Scenario) {
     http.get('/api/history', async ({ request }) => {
       const scenario = await prelude()
       if (scenario === 'api-down') return gatewayError()
-      const url = new URL(request.url)
-      const ep = url.searchParams.get('ep')
-      const range = url.searchParams.get('range')
-      if (!ep) return apiError(400, 'invalid_parameter', 'ep is required')
-      if (!RANGES.includes(range as HistoryRange)) {
-        return apiError(400, 'invalid_parameter', 'range must be one of 24h, 7d, 30d, 1y')
-      }
+      const query = parseQuery(request, historyQuerySchema)
+      if (query instanceof Response) return query
+      const { ep, range } = query
       if (!knownEndpointIds(scenario).has(ep)) {
         return apiError(404, 'endpoint_not_found', `unknown endpoint "${ep}"`)
       }
-      return HttpResponse.json(buildHistory(scenario, Date.now(), ep, range as HistoryRange), {
+      return HttpResponse.json(buildHistory(scenario, Date.now(), ep, range), {
         headers: { 'Cache-Control': 'public, s-maxage=60' },
       })
     }),
@@ -77,9 +92,9 @@ export function createHandlers(getScenario: () => Scenario) {
     http.get('/api/daily', async ({ request }) => {
       const scenario = await prelude()
       if (scenario === 'api-down') return gatewayError()
-      const days = parseIntParam(new URL(request.url).searchParams.get('days'), 90, 90)
-      if (days === null) return apiError(400, 'invalid_parameter', 'days must be between 1 and 90')
-      return HttpResponse.json(buildDaily(scenario, Date.now(), days), {
+      const query = parseQuery(request, dailyQuerySchema)
+      if (query instanceof Response) return query
+      return HttpResponse.json(buildDaily(scenario, Date.now(), query.days), {
         headers: { 'Cache-Control': 'public, s-maxage=3600' },
       })
     }),
@@ -87,11 +102,9 @@ export function createHandlers(getScenario: () => Scenario) {
     http.get('/api/incidents', async ({ request }) => {
       const scenario = await prelude()
       if (scenario === 'api-down') return gatewayError()
-      const url = new URL(request.url)
-      const limit = parseIntParam(url.searchParams.get('limit'), 20, 100)
-      if (limit === null)
-        return apiError(400, 'invalid_parameter', 'limit must be between 1 and 100')
-      const ep = url.searchParams.get('ep') ?? undefined
+      const query = parseQuery(request, incidentsQuerySchema)
+      if (query instanceof Response) return query
+      const { limit, ep } = query
       if (ep !== undefined && !knownEndpointIds(scenario).has(ep)) {
         return apiError(404, 'endpoint_not_found', `unknown endpoint "${ep}"`)
       }

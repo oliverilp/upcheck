@@ -1,8 +1,8 @@
+import type { Incident } from '@upcheck/contract'
 import { ArrowDownIcon, ArrowUpIcon, PlayIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import type { Incident } from '@/api/types'
 import { RelativeTime } from '@/components/common/relative-time'
 import { buildEvents, type TimelineEvent } from '@/features/endpoint/history-stats'
 import { formatAbsolute, formatDuration, formatUtcDay } from '@/lib/format'

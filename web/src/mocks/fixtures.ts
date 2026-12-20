@@ -8,7 +8,8 @@ import type {
   IncidentsResponse,
   OverallStatus,
   StatusSnapshot,
-} from '@/api/types'
+} from '@upcheck/contract'
+
 import type { Scenario } from '@/mocks/scenarios'
 
 // Realistic fixtures that follow API contract v1, built relative to "now" so relative times

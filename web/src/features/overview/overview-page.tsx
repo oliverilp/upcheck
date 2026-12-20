@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import type { DailyUptime, EndpointSummary } from '@upcheck/contract'
 import { RadarIcon, SearchXIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { DAILY_DAYS, dailyQuery, statusQuery } from '@/api/queries'
-import type { DailyUptime, EndpointSummary } from '@/api/types'
 import { ErrorPanel, SectionState } from '@/components/common/section-state'
 import { OverallBanner } from '@/components/status/overall-banner'
 import { buttonVariants } from '@/components/ui/button'

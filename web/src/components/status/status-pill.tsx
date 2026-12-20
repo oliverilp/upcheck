@@ -1,4 +1,5 @@
-import type { EndpointStatus } from '@/api/types'
+import type { EndpointStatus } from '@upcheck/contract'
+
 import { Badge } from '@/components/ui/badge'
 import { STATUS_META } from '@/lib/status'
 import { cn } from '@/lib/utils'

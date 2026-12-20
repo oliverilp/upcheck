@@ -1,7 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query'
+import type { EndpointSummary, HistoryRange, HistoryResponse } from '@upcheck/contract'
 import type { ReactNode } from 'react'
 
-import type { EndpointSummary, HistoryRange, HistoryResponse } from '@/api/types'
 import { RelativeTime } from '@/components/common/relative-time'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'

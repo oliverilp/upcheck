@@ -1,0 +1,23 @@
+packages:
+  - web
+  - backend
+  - packages/*
+
+# What dependencies may do besides installing files (`pnpm permissions list`).
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/router-plugin':
+    skills: false
+  tsdown:
+    skills: false
+  # Optional native speed-ups of testcontainers' Docker client; it works without them.
+  cpu-features:
+    build: false
+  protobufjs:
+    build: false
+  ssh2:
+    build: false
+
+# Run scripts through a cross-platform shell, so `VAR=value cmd` also works on Windows.
+shellEmulator: true
