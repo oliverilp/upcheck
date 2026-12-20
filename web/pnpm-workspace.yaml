@@ -1,0 +1,8 @@
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/router-plugin':
+    skills: false
+
+# Run scripts through a cross-platform shell, so `VAR=value cmd` also works on Windows.
+shellEmulator: true
