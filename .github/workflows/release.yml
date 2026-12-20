@@ -1,0 +1,66 @@
+# Builds the release artifacts for a v* tag and publishes them as a GitHub release:
+# checker.zip, api.zip (linux/arm64 Lambda bootstraps), web.tar.gz and SHA256SUMS.
+# The builds are reproducible: `task package` on the tagged commit gives the same checksums
+# for the zips. No AWS credentials: deploying is up to each user (deploy/terraform).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache: false # a release builds from scratch
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+
+      - name: Lambda zips
+        run: python3 scripts/package.py lambdas
+
+      - name: Web tarball
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          python3 ../scripts/package.py web
+
+      - name: Checksums
+        run: |
+          python3 scripts/package.py sums
+          cat dist/SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" \
+            dist/checker.zip dist/api.zip dist/web.tar.gz dist/SHA256SUMS \
+            --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}"

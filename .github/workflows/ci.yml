@@ -1,0 +1,166 @@
+# Checks every pull request and every push to main. No AWS credentials: nothing here deploys.
+# Actions are pinned to commit SHAs; tool versions match Taskfile.yml and the local setup.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - run: go vet ./...
+
+      - name: Unit and integration tests (DynamoDB Local via testcontainers)
+        run: go test -race -tags integration ./...
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          working-directory: app
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... # GOVULNCHECK_VERSION in Taskfile.yml
+
+      - name: Lambda builds (linux/arm64)
+        working-directory: .
+        run: python3 scripts/package.py lambdas
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, lint, format check, tests
+        run: pnpm check
+
+      - run: pnpm build
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Contract types match the Go contract (run `task types` if this fails)
+        run: |
+          (cd ../app && go run github.com/gzuidhof/tygo@v0.2.21 generate) # TYGO_VERSION in Taskfile.yml
+          pnpm exec prettier --log-level warn --write src/api/types.ts
+          git diff --exit-code -- src/api/types.ts
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.4
+          terraform_wrapper: false
+
+      - run: terraform fmt -check -recursive -diff
+
+      # A module with configuration_aliases can only be validated through a caller.
+      - name: Validate the examples
+        run: |
+          for dir in examples/*/; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+
+      - name: Module tests (mocked providers, no AWS)
+        working-directory: deploy/terraform/modules/upcheck
+        run: |
+          terraform init -backend=false -input=false
+          terraform test
+
+      - name: CloudFront Function tests
+        run: node --test modules/upcheck/functions/functions.test.mjs
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # plugin download rate limit
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+      - name: Module README is up to date (run `terraform-docs .` in the module if this fails)
+        env:
+          VERSION: v0.25.1
+          SHA256: 246f1a3211c9dbbed4c4af82b856dbd40acda78816ac8cdb5203c2869b659c76 # linux-amd64
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/terraform-docs.tar.gz" \
+            "https://github.com/terraform-docs/terraform-docs/releases/download/$VERSION/terraform-docs-$VERSION-linux-amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/terraform-docs.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/terraform-docs.tar.gz" -C "$RUNNER_TEMP" terraform-docs
+          "$RUNNER_TEMP/terraform-docs" --output-check modules/upcheck
+
+  terraform-minimum:
+    name: Terraform 1.6 (minimum supported)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.6.6
+          terraform_wrapper: false
+
+      - name: Validate the examples
+        working-directory: deploy/terraform
+        run: |
+          for dir in examples/*/; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
