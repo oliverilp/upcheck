@@ -65,8 +65,8 @@ The config is validated and embedded in the bundles **at build time**. A missing
 invalid config fails `task build`, not the first start. Rebuild and redeploy after editing
 it; `task dev` rebuilds by itself.
 
-The API bundle gets only each endpoint's id, name and group. Endpoint URLs never appear in
-`status.json`, the API or incident reasons. Reasons come from a fixed set of strings such as
+The API bundle gets only the endpoint ids. Endpoint URLs never appear in `status.json`, the
+API or incident reasons. Reasons come from a fixed set of strings such as
 `HTTP 502 Bad Gateway` or `Timed out after 10s`.
 
 Environment variables (see `.env.example`):
@@ -85,8 +85,9 @@ Environment variables (see `.env.example`):
 
 In Lambda, notifier secrets come from SSM Parameter Store as SecureStrings:
 `<prefix>telegram-bot-token`, `<prefix>telegram-chat-id` and `<prefix>discord-webhook-url`.
-Only the parameters the enabled notifiers need are read, once per cold start. A failed read
-is retried on the next invocation.
+Only the parameters the enabled notifiers need are read, on the first invocation of each
+Lambda container. A failed read is retried on the next invocation, and alerts are held
+until it works.
 
 ## Tasks
 
@@ -113,11 +114,14 @@ is retried on the next invocation.
 3. It stores the raw check and adds it to the hourly and daily rollups. A status change is
    written in one transaction with its incident and the alert it owes.
 4. It publishes `status.json` (S3 with `Cache-Control: public, max-age=30`, or the local
-   file), then sends the owed alerts one after another, a second apart.
+   file), then sends the owed alerts (this run's and any earlier ones still owed) one after
+   another, a second apart.
 
 One endpoint's failure doesn't stop the others. An alert is cleared only once it has been
-sent. A failed send (a timeout, a 5xx, or a 429 whose `Retry-After` doesn't fit in the run)
-is retried on the next run, so alerts are delivered at least once.
+sent. A failed send (a timeout, a 5xx, or a 429 whose `Retry-After` is over 10 s) is retried
+on the next run, so alerts are delivered at least once. With two notifiers, a send that
+failed on one is retried on both, so the other may get it twice. An incident closes only
+once, so two overlapping runs can't both send "back up".
 
 **API** (`GET` and `HEAD` only; JSON errors `{"error":{"code","message"}}`):
 

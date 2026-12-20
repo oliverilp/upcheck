@@ -11,7 +11,8 @@ The style is functional:
 - Every I/O boundary is a type made of functions, plus a factory that builds it.
 - Every dependency is passed in explicitly.
 
-ESLint enforces the rules in this document (`eslint.config.js`).
+Some of the rules in this document are checked by ESLint (`eslint.config.js`); the others
+are conventions that review has to catch. Each rule says which it is.
 
 ## Folder map
 
@@ -29,7 +30,8 @@ src/
   notify/    alert text, and the Telegram, Discord and log notifiers
   publish/   status.json to S3 or to a local file
   secrets/   notifier credentials from env vars or SSM Parameter Store
-  checker/   runChecker(deps): one round of checks; buildSnapshot (pure)
+  checker/   runChecker(deps): one round of checks; sendAlerts (the owed alerts, paced);
+             buildSnapshot (pure)
   api/       createApi(deps): the Hono app
                history/    /api/history and the series bucketing (pure)
                daily/      /api/daily
@@ -39,9 +41,10 @@ src/
              Powertools logger and the AWS client factories
   dev/       fake history for DynamoDB Local (devsetup --seed)
   main/      the composition roots: api.lambda.ts, api.local.ts, checker.lambda.ts,
-             checker.local.ts, devsetup.ts
+             checker.local.ts, devsetup.ts; checker-handler.ts and notifier-setup.ts,
+             the testable parts of the checker's Lambda entry
   testing/   fakes and helpers built from the feature types (test files only)
-  types/     ambient declarations (the embedded config module)
+  types/     ambient declarations (the embedded config modules)
 build/       the tsdown plugin that validates and embeds config.yaml
 scripts/     the cold-start measurement
 ```
@@ -67,8 +70,8 @@ allows it. Inside a feature, files import each other freely.
 | testing                      | everything except api, checker, aws, dev, main        |
 | main                         | everything                                            |
 
-The table lives in `FEATURES` in `eslint.config.js`, and `eslint-plugin-boundaries` enforces
-it. Test files may also import `src/testing/index.ts`.
+**Checked by ESLint.** The table lives in `FEATURES` in `eslint.config.js`, and
+`eslint-plugin-boundaries` enforces it. Test files may also import `src/testing/index.ts`.
 
 The checker doesn't know about the API, and the API doesn't know about the checker. Both
 know `store`, which is the contract between them, just as the DynamoDB table is in
@@ -87,10 +90,11 @@ export function createFilePublisher(path: string): Publisher
 `Store`, `Prober`, `Notifier`, `Publisher`, `Secrets` and `Logger` all follow this
 pattern.
 
+- **No classes** except `Error` subclasses (checked by ESLint).
 - **No `this`.** A factory closes over its dependencies. An implementation is an object
   literal, so a test can spread it and replace one method:
   `{ ...store, states: () => Promise.reject(error) }`.
-- **Cancellation.** Methods take a trailing `signal?: AbortSignal`.
+- **Cancellation.** Methods take a trailing `signal?: AbortSignal` (a convention).
 - **Narrow AWS dependencies.** Where a feature needs one AWS call, it takes a function
   rather than a client, for example `putObject(input, signal)` or
   `getParameters(input, signal)`. The tests then pass plain functions.
@@ -101,22 +105,26 @@ pattern.
 Everything a unit of work needs arrives in a typed `deps` object:
 
 ```ts
-export type CheckerDeps = { config; store; prober; publisher; notifier; clock; logger }
+export type CheckerDeps = { config; store; prober; publisher; notifier; clock; sleep; logger }
 export async function runChecker(deps: CheckerDeps, signal?: AbortSignal): Promise<RunResult>
 
-export type ApiDeps = { config; store; clock; logger }
+export type ApiDeps = { endpointIds; store; clock; logger }
 export function createApi(deps: ApiDeps): Hono
 ```
 
 The time comes from `clock: () => Date`, never from `Date.now()` in logic, so tests control
-it.
+it; the checker waits between alerts through `sleep`, so tests don't wait. Both are
+conventions: ESLint doesn't check them. (Durations measured for logs and probe latencies
+use `performance.now()`.)
+
+The API gets only the endpoint ids, never the config: its bundle holds no endpoint URL.
 
 ### Composition roots
 
 `src/main/*.ts` are the only files that:
 
-- read environment variables and command-line flags (ESLint forbids `process.env` and
-  `process.argv` elsewhere in `src/`);
+- read environment variables and command-line flags (checked by ESLint: `process.env` and
+  `process.argv` are forbidden elsewhere in `src/`);
 - create AWS clients (with the factories in `aws/`);
 - choose implementations (S3 or file publisher, SSM or env secrets, log or real notifiers).
 
@@ -124,7 +132,7 @@ it.
 | ------------------- | --------------------------------- | ----------------------------------------------------------- |
 | `api.lambda.ts`     | Lambda, function URL (`BUFFERED`) | `handle(createApi(deps))`                                   |
 | `api.local.ts`      | `node dist/local/api.mjs`         | `@hono/node-server` on `UPCHECK_API_ADDR`                   |
-| `checker.lambda.ts` | Lambda, EventBridge every minute  | `runChecker` per invocation, S3, SSM                        |
+| `checker.lambda.ts` | Lambda, EventBridge every minute  | `createCheckerHandler(deps)`, S3, SSM                       |
 | `checker.local.ts`  | `node dist/local/checker.mjs`     | a loop (`--once`, `--interval`, `--notify`), file publisher |
 | `devsetup.ts`       | `node dist/local/devsetup.mjs`    | create or reset the table, `--seed`                         |
 
@@ -134,27 +142,46 @@ override.
 
 ### State
 
-A module holds no mutable state. ESLint forbids top-level `let` and `var`. Every value
-that changes lives in a closure created by a factory (the memory store's maps, for
-example), so two instances never share it.
+A module holds no mutable state. Every value that changes lives in a closure created by a
+factory (the memory store's maps, for example), so two instances never share it.
 
-**The one exception is the Lambda entry points.** `api.lambda.ts` and `checker.lambda.ts`
-build their dependencies once, at cold start, in top-level `const`s:
+ESLint checks only part of this: it forbids top-level `let` and `var`. A top-level
+`const cache = new Map()` passes the linter and is still against the rule.
 
-- the AWS clients;
-- the Hono app;
-- in the checker, the notifier, after one SSM read done with top-level `await`.
+**The exception is the composition roots.** The entry points in `src/main` build their
+dependencies once, in top-level `const`s: the AWS clients, the logger, the store, the Hono
+app or the checker handler. In Lambda, warm invocations reuse them: connections survive
+between invocations. These bindings are never reassigned.
 
-Warm invocations reuse them. This is how Lambda is meant to be used: connections and
-decrypted secrets survive between invocations, and SSM is read once per cold start, not
-once a minute.
+The checker's notifier needs secrets from SSM. `createCheckerHandler` reads them on the
+first invocation, not at import time, and keeps the result in its closure:
 
-These bindings are never reassigned. They are the deps object written out at the module's
-top level, and only in these two files.
+- When the setup works, it is kept, so SSM is read once per container, not once a minute.
+- When it fails (SSM unreachable, a missing parameter), the checks still run, the error
+  fails the invocation, and the next invocation tries the setup again. Alerts are held
+  meanwhile (see "Alerts"), so none is lost.
+- The SSM read has its own 5 s timeout.
 
-If the checker's notifier setup fails (a missing parameter, say), the checks still run.
-The error is kept in `setup.error` and fails every invocation, so a broken alert setup
-can't go unnoticed.
+### Alerts are delivered at least once
+
+A status change is saved in one DynamoDB transaction with its incident and an `ALERT` item
+(`dynamo/keys.ts`). After publishing status.json, the run sends every alert that is owed,
+from this run and from earlier ones, oldest first:
+
+- one at a time, 1 s apart (Telegram allows one message a second per chat);
+- a delivered alert's item is deleted;
+- a failed alert keeps its item and is sent again on the next run;
+- a 429 waits its Retry-After (up to 10 s) and tries once more; a longer wait leaves the
+  rest for the next run;
+- the alert of an endpoint that left the config is dropped; an item nobody can deliver
+  expires after 7 days (DynamoDB TTL).
+
+An incident closes only once (`attribute_not_exists(endedAt)`), so two overlapping runs
+can't both save the same recovery and both send "back up".
+
+With several notifiers, an alert is one item: if Telegram works and Discord fails, the next
+run sends it through both again, so Telegram gets a duplicate. Duplicates are the price of
+never losing an alert.
 
 ### Pure logic stays pure
 
@@ -177,8 +204,9 @@ Logic with no I/O is a plain function, tested with plain values and no fakes:
   the fixed list in `probe/reasons.ts`, chosen by `error.code`, because messages can
   contain private URLs and reasons are public.
 - **config.yaml** is validated with zod at build time. The `build/embed-config.ts` plugin
-  embeds the result as the `virtual:upcheck-config` module, so bundles contain neither the
-  YAML parser nor the schema. A missing or invalid config fails the build.
+  embeds the result as two modules: `virtual:upcheck-config` (the whole config, for the
+  checker) and `virtual:upcheck-endpoint-ids` (only the ids, for the API). Bundles contain
+  neither the YAML parser nor the schema. A missing or invalid config fails the build.
 
 ### The Lambda adapter
 
@@ -195,7 +223,7 @@ The API Lambda uses `handle` from `@hono/aws-lambda` behind a function URL with 
 2. Create `src/api/<name>/routes.ts`:
 
    ```ts
-   export function statsRoutes({ config, store, clock }: ApiDeps) {
+   export function statsRoutes({ endpointIds, store, clock }: ApiDeps) {
      return new Hono().get('/api/stats', validQuery(statsQuerySchema), async (c) => {
        const { days } = c.req.valid('query')
        const body: StatsResponse = { ... }
@@ -220,14 +248,15 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
 
 ### Add a notifier
 
-1. Add the name to `NOTIFIER_NAMES` in `config/types.ts`.
-2. Add its secrets to `SecretKey` and `secretKeysFor` in `secrets/secrets.ts`. Locally the
-   env var is the key in upper case with underscores. In Lambda it is the SSM parameter
+1. Add the name to `NOTIFIER_NAMES` in `config/types.ts`. TypeScript then points at the two
+   places that must handle it.
+2. Add its secrets to `SecretKey` and `NOTIFIER_SECRETS` in `secrets/secrets.ts`. Locally
+   the env var is the key in upper case with underscores. In Lambda it is the SSM parameter
    `<prefix><key>`.
 3. Write `createXNotifier({ fetch, ... }): Notifier` in `notify/notifiers.ts`. Send with
    `post` and wrap failures with `redacted(name, error, [secrets...])`, so a credential
    never reaches an error message or a log.
-4. Build it in `notifiersFromConfig`.
+4. Build it in the `switch` in `buildNotifier`.
 5. Add tests in `notify/notify.test.ts`: the request body, and add it to the "credentials
    never appear in errors" table.
 
@@ -239,7 +268,7 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
    implementations.
 3. Implement it in `memory/memory-store.ts` and `dynamo/dynamo-store.ts`. Keys come from
    `dynamo/keys.ts` and item mapping from `dynamo/items.ts`. Every read must be a Query:
-   no Scan, and no GetItem in a loop.
+   no Scan, and no GetItem in a loop. (A convention: ESLint doesn't check it.)
 4. Run `pnpm test`, then `pnpm test:integration` against DynamoDB Local.
 
 ## Tests
@@ -268,7 +297,8 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
   by Testcontainers (`src/testing/dynamodb-local.ts`, a Vitest `globalSetup`). Each test
   file creates its own tables and deletes them afterwards.
 - **The Lambda path.** It is covered without AWS: `api.test.ts` calls the `handle`
-  adapter with function URL events.
+  adapter with function URL events, and `main/checker-handler.test.ts` calls the checker
+  handler with a fake context (the run timeout, the notifier setup retry).
 
 ## Build
 
