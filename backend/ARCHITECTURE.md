@@ -2,8 +2,9 @@
 
 The TypeScript backend is two programs, the **checker** and the read-only **API**, plus a
 dev setup tool. Each one runs as an AWS Lambda function in production and as a plain Node
-process locally. It is a port of the Go backend in `app/`. It reads and writes the same
-DynamoDB table and the same `status.json`, so either backend can replace the other.
+process locally. It replaces the Go backend in `app/`, which stays for reference: the
+features, `status.json` and the DynamoDB table layout are the same, but it doesn't copy
+Go's wire-level details (JSON escaping, duration syntax, error message formats).
 
 The style is functional:
 
@@ -18,12 +19,12 @@ ESLint enforces the rules in this document (`eslint.config.js`).
 
 ```
 src/
-  shared/    technical helpers that know nothing about upcheck: time (EpochSeconds), Go-style
-             durations, concurrency, errors, Go-compatible JSON, the Logger type
+  shared/    technical helpers that know nothing about upcheck: time (EpochSeconds),
+             durations, concurrency, errors, the Logger type
   domain/    the core model and pure logic: check results, states, flap protection, rollups
-  config/    config.yaml: types, the zod schema (Go's validation rules and messages), helpers
+  config/    config.yaml: types, the zod schema (defaults and validation), helpers
   store/     storage types (CheckerStore, StoreReader, Store) and two implementations:
-               dynamo/   the single-table DynamoDB layout of the Go version
+               dynamo/   a single DynamoDB table (layout in dynamo/keys.ts)
                memory/   in-memory, for tests
              store-suite.ts is the behaviour suite both must pass
   probe/     the HTTP prober (undici) and the fixed list of failure reasons
@@ -35,7 +36,7 @@ src/
                history/    /api/history and the series bucketing (pure)
                daily/      /api/daily
                incidents/  /api/incidents
-               http.ts     shared by the routes: JSON writer, error body, query validation
+               http.ts     shared by the routes: error body, query validation, Cache-Control
   aws/       wiring the entry points share: env var names, the local-only guard, the
              Powertools logger and the AWS client factories
   dev/       fake history for DynamoDB Local (devsetup --seed)
@@ -44,7 +45,7 @@ src/
   testing/   fakes and helpers built from the feature types (test files only)
   types/     ambient declarations (the embedded config module)
 build/       the tsdown plugin that validates and embeds config.yaml
-scripts/     parity checks against the Go backend, and the cold-start measurement
+scripts/     the cold-start measurement
 ```
 
 ## Rules
@@ -91,8 +92,7 @@ pattern.
 - **No `this`.** A factory closes over its dependencies. An implementation is an object
   literal, so a test can spread it and replace one method:
   `{ ...store, states: () => Promise.reject(error) }`.
-- **Cancellation.** Methods take a trailing `signal?: AbortSignal`, which Go passed as
-  `context.Context`.
+- **Cancellation.** Methods take a trailing `signal?: AbortSignal`.
 - **Narrow AWS dependencies.** Where a feature needs one AWS call, it takes a function
   rather than a client, for example `putObject(input, signal)` or
   `getParameters(input, signal)`. The tests then pass plain functions.
@@ -122,13 +122,13 @@ it.
 - create AWS clients (with the factories in `aws/`);
 - choose implementations (S3 or file publisher, SSM or env secrets, log or real notifiers).
 
-| Entry               | Runs as                                     | Builds                                                      |
-| ------------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| `api.lambda.ts`     | Lambda, function URL with `RESPONSE_STREAM` | `streamHandle(createApi(deps))`                             |
-| `api.local.ts`      | `node dist/local/api.mjs`                   | `@hono/node-server` on `UPCHECK_API_ADDR`                   |
-| `checker.lambda.ts` | Lambda, EventBridge every minute            | `runChecker` per invocation, S3, SSM                        |
-| `checker.local.ts`  | `node dist/local/checker.mjs`               | a loop (`--once`, `--interval`, `--notify`), file publisher |
-| `devsetup.ts`       | `node dist/local/devsetup.mjs`              | create or reset the table, `--seed`                         |
+| Entry               | Runs as                           | Builds                                                      |
+| ------------------- | --------------------------------- | ----------------------------------------------------------- |
+| `api.lambda.ts`     | Lambda, function URL (`BUFFERED`) | `handle(createApi(deps))`                                   |
+| `api.local.ts`      | `node dist/local/api.mjs`         | `@hono/node-server` on `UPCHECK_API_ADDR`                   |
+| `checker.lambda.ts` | Lambda, EventBridge every minute  | `runChecker` per invocation, S3, SSM                        |
+| `checker.local.ts`  | `node dist/local/checker.mjs`     | a loop (`--once`, `--interval`, `--notify`), file publisher |
+| `devsetup.ts`       | `node dist/local/devsetup.mjs`    | create or reset the table, `--seed`                         |
 
 The local entry points refuse to run unless `AWS_ENDPOINT_URL_DYNAMODB` points at this
 machine. `--allow-remote-aws` overrides this for the API and the checker. Devsetup has no
@@ -156,7 +156,7 @@ top level, and only in these two files.
 
 If the checker's notifier setup fails (a missing parameter, say), the checks still run.
 The error is kept in `setup.error` and fails every invocation, so a broken alert setup
-can't go unnoticed. The Go version behaves the same way.
+can't go unnoticed.
 
 ### Pure logic stays pure
 
@@ -168,33 +168,25 @@ Logic with no I/O is a plain function, tested with plain values and no fakes:
 - the config schema;
 - the fake history generator (`dev/`).
 
-### Conventions that keep parity with Go
+### Conventions
 
-- **Times** are `EpochSeconds`: whole UTC seconds as numbers. They are formatted with
-  `toRfc3339` (`2026-12-20T10:30:15Z`, no milliseconds), as Go's encoder did.
-- **JSON** responses and `status.json` are encoded with `toGoJson`. It escapes `<`, `>`,
-  `&`, U+2028 and U+2029 as Go's `encoding/json` does, so both backends produce the same
-  bytes. Object keys are written in the order of the Go structs.
-- **Errors** are wrapped Go style, with `wrapError('put check a', error)`, and joined with
-  `joinErrors`. The probe never passes an error message on: reasons come from the fixed
-  list in `probe/reasons.ts`, chosen by `error.code`.
+- **Times** are `EpochSeconds`: whole UTC seconds as numbers. The API and `status.json`
+  write them with `toRfc3339` (`2026-12-20T10:30:15Z`).
+- **JSON** is plain `JSON.stringify` (`c.json` in the API). The contract's schemas define
+  the shapes; the web app validates every response with them.
+- **Errors** are wrapped with context, `wrapError('put check a', error)`, and several are
+  joined with `joinErrors`. The probe never passes an error message on: reasons come from
+  the fixed list in `probe/reasons.ts`, chosen by `error.code`, because messages can
+  contain private URLs and reasons are public.
 - **config.yaml** is validated with zod at build time. The `build/embed-config.ts` plugin
   embeds the result as the `virtual:upcheck-config` module, so bundles contain neither the
-  YAML parser nor the schema. A missing or invalid config fails the build. Go failed at
-  startup instead.
+  YAML parser nor the schema. A missing or invalid config fails the build.
 
-### The Lambda adapter: `streamHandle`, not `handle`
+### The Lambda adapter
 
-The API Lambda uses `streamHandle` from `@hono/aws-lambda`, behind a function URL with
-`InvokeMode RESPONSE_STREAM`. This is the invoke mode the Go function used (`lambdaurl`
-streams too), so the function URL and CloudFront need no change when switching backends.
-
-Responses are small JSON, so streaming brings no speed-up. The reason for it is
-compatibility. Like Go, every response sets `Content-Length`, and HEAD gets the same
-headers as GET with no body.
-
-`handle` with `BUFFERED` would work just as well. Switching means changing the invoke mode
-and the adapter in `api.lambda.ts`, nothing else.
+The API Lambda uses `handle` from `@hono/aws-lambda` behind a function URL with the default
+`InvokeMode BUFFERED`. Responses are small JSON, so streaming would bring nothing, and
+`handle` is a plain async function that tests can call with an event.
 
 ## How to…
 
@@ -209,24 +201,24 @@ and the adapter in `api.lambda.ts`, nothing else.
      return new Hono().get('/api/stats', validQuery(statsQuerySchema), async (c) => {
        const { days } = c.req.valid('query')
        const body: StatsResponse = { ... }
-       return sendJson(c, 200, CACHE.stats, body)
+       return c.json(body, 200, { 'Cache-Control': CACHE.stats })
      })
    }
    ```
 
    Add an `index.ts` that exports it, and a `CACHE` entry in `api/http.ts`.
 
-3. Register it in `api/app.ts`: `app.route('/', statsRoutes(deps))`, and add the path to
-   `ROUTES` so other methods get the 405.
-4. Test it in `api/api.test.ts` with `app.request(...)`. If the Go API has the route too,
-   add requests to `scripts/parity/api.ts`.
+3. Register it in `api/app.ts`: `app.route('/', statsRoutes(deps))`.
+4. Test it in `api/api.test.ts` with `app.request(...)`, and use it in the web app through
+   `web/src/api/queries.ts` (add an MSW handler in `web/src/mocks/handlers.ts`).
 
 The pieces in `api/http.ts` handle the cross-cutting concerns:
 
 - `validQuery` returns the 400 `invalid_parameter`;
 - `unknownEndpoint` returns the 404 `endpoint_not_found`;
 - `app.onError` returns the 500;
-- `app.notFound` returns the 404 `not_found`.
+- `app.notFound` returns the 404 `not_found` (for unknown paths and for methods other than
+  GET and HEAD).
 
 ### Add a notifier
 
@@ -254,11 +246,10 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
 
 ## Tests
 
-| Kind        | Files                                                   | Runs with                               | Needs              |
-| ----------- | ------------------------------------------------------- | --------------------------------------- | ------------------ |
-| Unit        | `src/**/*.test.ts`, `build/*.test.ts`, next to the code | `pnpm test` (Vitest project `unit`)     | nothing            |
-| Integration | `src/**/*.int.test.ts`                                  | `pnpm test:integration` (both projects) | Docker             |
-| Parity      | `scripts/parity/api.ts`, `scripts/parity/checker.ts`    | by hand, see each file                  | Go, DynamoDB Local |
+| Kind        | Files                                                   | Runs with                               | Needs   |
+| ----------- | ------------------------------------------------------- | --------------------------------------- | ------- |
+| Unit        | `src/**/*.test.ts`, `build/*.test.ts`, next to the code | `pnpm test` (Vitest project `unit`)     | nothing |
+| Integration | `src/**/*.int.test.ts`                                  | `pnpm test:integration` (both projects) | Docker  |
 
 - **No mocking library.** Fakes are built from the same function types as the real
   implementations:
@@ -273,16 +264,13 @@ The pieces in `api/http.ts` handle the cross-cutting concerns:
 - **Real servers.** HTTP is tested against real local servers (`node:http`, `node:https`,
   `node:http2`), with the test certificate in `src/probe/testdata/`. Nothing is
   intercepted.
-- **The shared store suite.** `store/store-suite.ts` is the port of Go's `storetest`. The
+- **The shared store suite.** `store/store-suite.ts` describes how a store behaves. The
   memory store runs it as a unit test. The DynamoDB store runs it in
   `dynamo-store.int.test.ts`, against `amazon/dynamodb-local:3.3.0`, started once per run
   by Testcontainers (`src/testing/dynamodb-local.ts`, a Vitest `globalSetup`). Each test
   file creates its own tables and deletes them afterwards.
-- **The Lambda path.** It is covered without AWS: `api.test.ts` drives `streamHandle`
-  through a fake `awslambda` runtime, as Go's `TestLambdaURLAdapter` did.
-- **Go parity.** Every Go `_test.go` behaviour has a Vitest equivalent. Go's `IsLambda`
-  test has no counterpart, because the TypeScript version has separate Lambda and local
-  entry points instead of detecting Lambda at runtime.
+- **The Lambda path.** It is covered without AWS: `api.test.ts` calls the `handle`
+  adapter with function URL events.
 
 ## Build
 

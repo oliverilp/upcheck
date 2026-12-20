@@ -4,8 +4,8 @@ A small uptime monitor and public status page. A checker probes your HTTP endpoi
 minute, keeps a year of history in DynamoDB and publishes a `status.json` snapshot. A
 read-only API serves history, daily uptime and incidents. A React page shows it all. In
 AWS, both programs run as arm64 Lambdas; locally, they run as ordinary processes against
-DynamoDB Local. There are two interchangeable backends: the original in Go (`app/`) and a
-TypeScript port (`backend/`) that reads and writes the same table and `status.json`.
+DynamoDB Local. There are two backends with the same features: the original in Go
+(`app/`, kept for reference) and its TypeScript replacement (`backend/`).
 
 ```
 web/                React status page (Vite). See web/README.md.
@@ -131,20 +131,21 @@ access patterns.
 
 ## TypeScript backend (`backend/`)
 
-A port of the Go backend to TypeScript, written as a [Hono](https://hono.dev) app in a
+The Go backend rewritten in TypeScript, as a [Hono](https://hono.dev) app in a
 functional style. It has no classes, and its dependencies are passed in explicitly.
 [`backend/ARCHITECTURE.md`](backend/ARCHITECTURE.md) has the folder map, the rules, and
 how to add a route, a notifier or a store method.
 
-It behaves like the Go version:
+It does what the Go version does, with the same DynamoDB table layout, `status.json` and
+API shapes (`packages/contract`), env vars and flags. It doesn't copy Go's wire-level
+details, so small things differ:
 
-- the same DynamoDB key layout, attributes and TTLs;
-- the same `status.json`;
-- byte-identical API responses, headers included;
-- the same checker rules, probe reasons, config format, env vars and flags.
-
-`backend/scripts/parity/` checks this against the Go backend. Both backends can run against
-one table, but not at the same time: only one checker should run.
+- JSON is plain `JSON.stringify` (no `\u003c` escaping);
+- a repeated query parameter is a 400 rather than "first value wins", and other methods
+  than GET and HEAD get a 404 rather than a 405;
+- config errors read `endpoints[0].name: is required`, and durations take one unit
+  (`10s`, `2500ms`, `1m`);
+- "Timed out after" reasons show one decimal (`2.5s`, `10.2s`).
 
 ```bash
 task be:setup     # backend/config.yaml and .env from the examples, DynamoDB Local, pnpm install, table, fake history
@@ -162,7 +163,7 @@ cd web && pnpm dev
 | `task be:check` | Typecheck, ESLint, Prettier and unit tests, for the backend and `packages/contract`. |
 
 `backend/config.yaml` (gitignored, copied from `backend/config.example.yaml`) has the same
-format as `app/config.yaml`. It is validated and embedded **at build time**, so a missing
+fields as `app/config.yaml`. It is validated and embedded **at build time**, so a missing
 or invalid config fails `task be:build` rather than the first start. Rebuild after editing
 it; `task be:dev` does that by itself.
 
@@ -177,8 +178,8 @@ Everything in the next section still applies, except:
   **`index.handler`**. Each deployment zip holds a single file:
   `backend/dist/api/index.mjs` or `backend/dist/checker/index.mjs`. Every dependency is
   bundled, including the AWS SDK.
-- **API function.** It keeps the function URL with **InvokeMode `RESPONSE_STREAM`**
-  (Hono's `streamHandle`). CloudFront and the cache key don't change.
+- **API function.** Its function URL uses the default **InvokeMode `BUFFERED`** (Hono's
+  `handle`), not `RESPONSE_STREAM`. CloudFront and the cache key don't change.
 - **Checker function.** Give it a timeout of at least 60 s, since a run stops itself after
   50 s. It reads the SSM parameters during init, so the init phase needs the same
   `ssm:GetParameters` and `kms:Decrypt` permissions.
