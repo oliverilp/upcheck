@@ -6,7 +6,6 @@ dotenv: ['.env']
 
 vars:
   # Tools run with `go run pkg@version`, so they stay out of app/go.mod.
-  TYGO_VERSION: v0.2.21
   GOVULNCHECK_VERSION: v1.11.0
   LAMBDA_FUNCS: api checker
 
@@ -96,13 +95,6 @@ tasks:
     dir: app
     cmds:
       - go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...
-
-  types:
-    desc: Generate web/src/api/types.ts from app/internal/contract (tygo), then format it
-    dir: app
-    cmds:
-      - go run github.com/gzuidhof/tygo@{{.TYGO_VERSION}} generate
-      - cd ../web && pnpm exec prettier --log-level warn --write src/api/types.ts
 
   build:
     desc: Build the Lambda bootstraps (linux/arm64) into app/dist and print their SHA-256

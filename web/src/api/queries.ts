@@ -11,8 +11,8 @@ import {
   historyResponseSchema,
   incidentsResponseSchema,
   statusSnapshotSchema,
-} from '@/api/schemas'
-import type { HistoryRange } from '@/api/types'
+} from '@upcheck/contract'
+import type { HistoryRange } from '@upcheck/contract'
 
 export const STATUS_POLL_MS = 30_000
 

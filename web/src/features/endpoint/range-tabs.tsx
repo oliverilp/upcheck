@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
-import type { HistoryRange } from '@/api/types'
+import type { HistoryRange } from '@upcheck/contract'
 import { RANGES } from '@/lib/search'
 
 const LABELS: Record<HistoryRange, string> = { '24h': '24h', '7d': '7d', '30d': '30d', '1y': '1y' }

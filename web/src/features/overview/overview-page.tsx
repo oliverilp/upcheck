@@ -4,7 +4,7 @@ import { RadarIcon, SearchXIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { DAILY_DAYS, dailyQuery, statusQuery } from '@/api/queries'
-import type { DailyUptime, EndpointSummary } from '@/api/types'
+import type { DailyUptime, EndpointSummary } from '@upcheck/contract'
 import { ErrorPanel, SectionState } from '@/components/common/section-state'
 import { OverallBanner } from '@/components/status/overall-banner'
 import { buttonVariants } from '@/components/ui/button'

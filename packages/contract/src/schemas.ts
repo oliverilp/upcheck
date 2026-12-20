@@ -1,10 +1,15 @@
 import * as z from 'zod/mini'
 
-// Runtime validation for every API response (and every mock fixture). zod/mini has the same
-// validation as zod with a functional API that tree-shakes, about a fifth of the size in the
-// entry chunk. Objects are not strict,
-// so fields added to the contract later don't break older clients. `schemas.test-d.ts` checks
-// that each output type equals the matching type in `types.ts`.
+// API contract v1: status.json (written by the checker) and the read-only API. web/ validates every
+// response with these schemas; backend/ validates what it sends with the same ones. The TypeScript
+// types in `types.ts` are inferred from them, so the two can't drift.
+//
+// zod/mini has the same validation as zod with a functional API that tree-shakes, about a fifth of
+// the size in the web app's entry chunk. Objects are not strict, so fields added to the contract
+// later don't break older clients. The key order of each object is the order of the JSON fields.
+
+/** The most points one /api/history response may hold. */
+export const MAX_HISTORY_POINTS = 300
 
 const timestamp = z.iso.datetime({ offset: true })
 const ratio = z.number().check(z.gte(0), z.lte(1))
@@ -42,7 +47,7 @@ export const historyResponseSchema = z.object({
   endpointId: z.string(),
   range: historyRangeSchema,
   resolution: historyResolutionSchema,
-  points: z.array(historyPointSchema).check(z.maxLength(300)),
+  points: z.array(historyPointSchema).check(z.maxLength(MAX_HISTORY_POINTS)),
 })
 
 export const dailyUptimeSchema = z.object({

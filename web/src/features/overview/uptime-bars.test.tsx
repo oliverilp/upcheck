@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { DailyUptime } from '@/api/types'
+import type { DailyUptime } from '@upcheck/contract'
 import { UptimeBars } from '@/features/overview/uptime-bars'
 import { dayLabel, summarizeDays } from '@/features/overview/uptime-days'
 import { formatUtcDay } from '@/lib/format'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import type { HistoryPoint, HistoryRange } from '@/api/types'
+import type { HistoryPoint, HistoryRange } from '@upcheck/contract'
 import { formatPointTime } from '@/features/endpoint/chart-format'
 import { RANGE_LABEL } from '@/features/endpoint/history-stats'
 import { formatLatency, formatUptime } from '@/lib/format'

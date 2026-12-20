@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import type { EndpointSummary } from '@/api/types'
+import type { EndpointSummary } from '@upcheck/contract'
 import { StatusPill } from '@/components/status/status-pill'
 import { Card } from '@/components/ui/card'
 import { formatLatency, formatUptime } from '@/lib/format'

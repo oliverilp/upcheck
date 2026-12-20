@@ -64,7 +64,7 @@ the endpoint page's charts.
 
 ```
 src/
-  api/          schemas (zod/mini), fetch client, query options
+  api/          fetch client, query options (the zod/mini schemas come from @upcheck/contract)
   components/   layout (header, footer, banners), common pieces, ui/ (shadcn)
   features/     overview, endpoint (charts, stats, events), incidents
   lib/          formatting, time, status colours, search params, storage, theme

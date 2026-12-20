@@ -9,7 +9,7 @@ import {
   incidentsQuery,
   statusQuery,
 } from '@/api/queries'
-import type { DailyResponse, HistoryRange, HistoryResponse } from '@/api/types'
+import type { DailyResponse, HistoryRange, HistoryResponse } from '@upcheck/contract'
 import { ErrorPanel } from '@/components/common/section-state'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'

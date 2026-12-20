@@ -1,4 +1,4 @@
-import type { DailyUptime, HistoryPoint, HistoryRange, Incident } from '@/api/types'
+import type { DailyUptime, HistoryPoint, HistoryRange, Incident } from '@upcheck/contract'
 import { parseUtcDay } from '@/lib/format'
 
 export const RANGE_LABEL: Record<HistoryRange, string> = {

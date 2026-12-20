@@ -1,0 +1,26 @@
+# One pnpm workspace: the status page, the TypeScript backend and the contract they share.
+packages:
+  - web
+  - backend
+  - packages/*
+
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/router-plugin':
+    skills: false
+
+  # Optional native helpers of testcontainers' Docker client; the tests don't need them.
+  cpu-features:
+    build: false
+  protobufjs:
+    build: false
+  ssh2:
+    build: false
+
+# nestjs-zod 5.6 works with NestJS 12 (backend/ tests cover it) but its peer range stops at 11.
+overrides:
+  'nestjs-zod>@nestjs/common:peer': '^10.0.0 || ^11.0.0 || ^12.0.0'
+
+# Run scripts through a cross-platform shell, so `VAR=value cmd` also works on Windows.
+shellEmulator: true

@@ -4,11 +4,16 @@ app/config.yaml
 
 # Build output
 app/dist/
+backend/dist/
+
+# Dependencies (the pnpm workspace installs into each package)
+node_modules/
 
 # Task runner cache
 .task/
 
 # Test output
+coverage/
 coverage.out
 *.coverprofile
 

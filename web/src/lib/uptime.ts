@@ -1,4 +1,4 @@
-import type { DailyUptime } from '@/api/types'
+import type { DailyUptime } from '@upcheck/contract'
 import { parseUtcDay } from '@/lib/format'
 
 const DAY_MS = 86_400_000

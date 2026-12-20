@@ -89,7 +89,6 @@ SecureStrings: `<prefix>telegram-bot-token`, `<prefix>telegram-chat-id` and
 | `task test:integration` | Also runs the DynamoDB store against DynamoDB Local in testcontainers. |
 | `task lint` | golangci-lint v2 (config in `app/.golangci.yml`). |
 | `task vuln` | govulncheck. |
-| `task types` | Regenerates `web/src/api/types.ts` from `app/internal/contract` with tygo. Run it after changing those structs, then `pnpm check` in `web/`. |
 | `task build` | Builds `app/dist/{api,checker}/bootstrap` for `provided.al2023` on arm64 and prints their SHA-256. Builds are reproducible. |
 | `task check` | Lint, unit tests and govulncheck. |
 
@@ -117,8 +116,8 @@ change, so the same outage is never alerted twice.
 | `/api/daily?days=1..90` | daily uptime of every endpoint, oldest first, `null` for days without checks | `public, s-maxage=3600` |
 | `/api/incidents?limit=1..100&ep=<optional id>` | newest first, with `durationSec` | `public, s-maxage=60` |
 
-The JSON types live in `app/internal/contract`. The web app's `src/api/types.ts` is
-generated from them.
+The JSON contract lives in `packages/contract`: zod schemas with types inferred from them,
+imported by `web/` and `backend/`. The Go structs in `app/internal/contract` follow it.
 
 **Storage**: one DynamoDB table (`PK`, `SK`, TTL on `ttl`, provisioned 5/5). Raw checks
 are kept 14 days and hourly rollups 400 days. Daily rollups, states and incidents are kept
