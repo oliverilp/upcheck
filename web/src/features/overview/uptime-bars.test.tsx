@@ -21,8 +21,8 @@ const days: DailyUptime[] = [
 
 function renderBars() {
   const user = userEvent.setup()
-  render(<UptimeBars name="Jellyfin" days={days} />)
-  return { user, slider: screen.getByRole('slider', { name: 'Jellyfin: daily uptime' }) }
+  render(<UptimeBars name="Checkout" days={days} />)
+  return { user, slider: screen.getByRole('slider', { name: 'Checkout: daily uptime' }) }
 }
 
 const tooltip = () => document.querySelector('[data-slot=tooltip-content]')
@@ -114,7 +114,7 @@ describe('bars on the overview', () => {
 
   it('show 90 days per endpoint, with a screen reader summary', async () => {
     renderApp('/')
-    const slider = await screen.findByRole('slider', { name: 'Jellyfin: daily uptime' })
+    const slider = await screen.findByRole('slider', { name: 'Checkout: daily uptime' })
     expect(slider.querySelectorAll('[data-index]')).toHaveLength(90)
     expect(slider).toHaveAccessibleDescription(/^90-day uptime \d+\.\d+%; \d+ days below 100%/)
     expect(screen.getAllByRole('slider')).toHaveLength(6)
@@ -125,7 +125,7 @@ describe('bars on the overview', () => {
     renderApp('/')
     expect(await screen.findByText('90-day history is unavailable right now')).toBeInTheDocument()
     expect(screen.queryAllByRole('slider')).toHaveLength(0)
-    expect(screen.getByRole('link', { name: 'Jellyfin' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Checkout' })).toBeInTheDocument()
     expect(screen.getByText('97.08%')).toBeInTheDocument()
   })
 })

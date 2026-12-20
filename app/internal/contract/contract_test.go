@@ -20,36 +20,40 @@ func TestWireFormat(t *testing.T) {
 		want  string
 	}{
 		"status snapshot": {
-			StatusSnapshot{GeneratedAt: ts, Overall: OverallStatusDegraded, Endpoints: []EndpointSummary{{
-				ID: "immich", Name: "Immich", Group: "Media", Status: EndpointStatusDown,
-				Since: ts, LastCheckedAt: ts, LatencyMs: 123, Uptime24h: 0.9993,
-			}}},
-			`{"generatedAt":"2026-12-20T10:30:15Z","overall":"degraded","endpoints":[{"id":"immich","name":"Immich","group":"Media","status":"down","since":"2026-12-20T10:30:15Z","lastCheckedAt":"2026-12-20T10:30:15Z","latencyMs":123,"uptime24h":0.9993}]}`,
+			StatusSnapshot{
+				GeneratedAt: ts, Overall: OverallStatusDegraded,
+				Site: Site{Title: "Example Status", Description: "Uptime of Example's services.", LogoURL: ptr("/logo.svg")},
+				Endpoints: []EndpointSummary{{
+					ID: "website", Name: "Website", Group: "Public", Status: EndpointStatusDown,
+					Since: ts, LastCheckedAt: ts, LatencyMs: 123, Uptime24h: 0.9993,
+				}},
+			},
+			`{"generatedAt":"2026-12-20T10:30:15Z","overall":"degraded","site":{"title":"Example Status","description":"Uptime of Example's services.","logoUrl":"/logo.svg"},"endpoints":[{"id":"website","name":"Website","group":"Public","status":"down","since":"2026-12-20T10:30:15Z","lastCheckedAt":"2026-12-20T10:30:15Z","latencyMs":123,"uptime24h":0.9993}]}`,
 		},
 		"empty snapshot": {
-			StatusSnapshot{GeneratedAt: ts, Overall: OverallStatusOperational, Endpoints: []EndpointSummary{}},
-			`{"generatedAt":"2026-12-20T10:30:15Z","overall":"operational","endpoints":[]}`,
+			StatusSnapshot{GeneratedAt: ts, Overall: OverallStatusOperational, Site: Site{Title: "upcheck"}, Endpoints: []EndpointSummary{}},
+			`{"generatedAt":"2026-12-20T10:30:15Z","overall":"operational","site":{"title":"upcheck","description":"","logoUrl":null},"endpoints":[]}`,
 		},
 		"history with a null latency": {
-			HistoryResponse{EndpointID: "immich", Range: HistoryRange24h, Resolution: HistoryResolutionRaw, Points: []HistoryPoint{
+			HistoryResponse{EndpointID: "website", Range: HistoryRange24h, Resolution: HistoryResolutionRaw, Points: []HistoryPoint{
 				{T: ts, Uptime: 1, LatencyMs: ptr(85)},
 				{T: ts, Uptime: 0, LatencyMs: nil},
 			}},
-			`{"endpointId":"immich","range":"24h","resolution":"raw","points":[{"t":"2026-12-20T10:30:15Z","uptime":1,"latencyMs":85},{"t":"2026-12-20T10:30:15Z","uptime":0,"latencyMs":null}]}`,
+			`{"endpointId":"website","range":"24h","resolution":"raw","points":[{"t":"2026-12-20T10:30:15Z","uptime":1,"latencyMs":85},{"t":"2026-12-20T10:30:15Z","uptime":0,"latencyMs":null}]}`,
 		},
 		"daily with a day without data": {
-			DailyResponse{Endpoints: []DailyEndpoint{{ID: "immich", Days: []DailyUptime{
+			DailyResponse{Endpoints: []DailyEndpoint{{ID: "website", Days: []DailyUptime{
 				{Date: "2026-12-19", Uptime: nil},
 				{Date: "2026-12-20", Uptime: ptr(0.75)},
 			}}}},
-			`{"endpoints":[{"id":"immich","days":[{"date":"2026-12-19","uptime":null},{"date":"2026-12-20","uptime":0.75}]}]}`,
+			`{"endpoints":[{"id":"website","days":[{"date":"2026-12-19","uptime":null},{"date":"2026-12-20","uptime":0.75}]}]}`,
 		},
 		"ongoing and closed incidents": {
 			IncidentsResponse{Incidents: []Incident{
-				{EndpointID: "immich", StartedAt: ts, Reason: "Connection refused"},
-				{EndpointID: "immich", StartedAt: ts, EndedAt: ptr(ts.Add(290 * time.Second)), DurationSec: ptr(int64(290)), Reason: "HTTP 502 Bad Gateway"},
+				{EndpointID: "website", StartedAt: ts, Reason: "Connection refused"},
+				{EndpointID: "website", StartedAt: ts, EndedAt: ptr(ts.Add(290 * time.Second)), DurationSec: ptr(int64(290)), Reason: "HTTP 502 Bad Gateway"},
 			}},
-			`{"incidents":[{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":null,"durationSec":null,"reason":"Connection refused"},{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":"2026-12-20T10:35:05Z","durationSec":290,"reason":"HTTP 502 Bad Gateway"}]}`,
+			`{"incidents":[{"endpointId":"website","startedAt":"2026-12-20T10:30:15Z","endedAt":null,"durationSec":null,"reason":"Connection refused"},{"endpointId":"website","startedAt":"2026-12-20T10:30:15Z","endedAt":"2026-12-20T10:35:05Z","durationSec":290,"reason":"HTTP 502 Bad Gateway"}]}`,
 		},
 		"no incidents": {
 			IncidentsResponse{Incidents: []Incident{}},

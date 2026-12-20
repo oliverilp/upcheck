@@ -35,10 +35,20 @@ type EndpointSummary struct {
 	Uptime24h float64 `json:"uptime24h"`
 }
 
+// Site is the status page's branding from config.yaml, so one web build serves every
+// deployment.
+type Site struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	// An http(s) URL or a path on the status page's origin; null shows the default mark.
+	LogoURL *string `json:"logoUrl" tstype:"string | null,required"`
+}
+
 // StatusSnapshot is `GET /status.json`, written by the checker every minute.
 type StatusSnapshot struct {
 	GeneratedAt time.Time         `json:"generatedAt"`
 	Overall     OverallStatus     `json:"overall"`
+	Site        Site              `json:"site"`
 	Endpoints   []EndpointSummary `json:"endpoints"`
 }
 

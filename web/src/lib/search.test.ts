@@ -29,7 +29,7 @@ describe('overview search', () => {
     })
   })
   it('trims q and drops it when blank or invalid', () => {
-    expect(overviewSearchSchema.parse({ q: '  jelly ' }).q).toBe('jelly')
+    expect(overviewSearchSchema.parse({ q: '  check ' }).q).toBe('check')
     expect(overviewSearchSchema.parse({ q: '   ' }).q).toBeUndefined()
     expect(overviewSearchSchema.parse({ q: 42 }).q).toBeUndefined()
     expect(overviewSearchSchema.parse({ q: 'x'.repeat(200) }).q).toBeUndefined()

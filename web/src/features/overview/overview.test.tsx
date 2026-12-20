@@ -28,87 +28,75 @@ describe('overview', () => {
     const groups = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(groups).toEqual([
       'Some systems are down',
-      expect.stringContaining('Home'),
-      expect.stringContaining('Infra'),
-      expect.stringContaining('Media'),
+      expect.stringContaining('Apps'),
+      expect.stringContaining('Infrastructure'),
+      expect.stringContaining('Public'),
     ])
-    expect(cardNames()).toEqual([
-      'Home Assistant',
-      'NAS',
-      'Router',
-      'Immich',
-      'Jellyfin',
-      'Navidrome',
-    ])
+    expect(cardNames()).toEqual(['Auth', 'Database', 'Gateway', 'Blog', 'Checkout', 'Docs'])
 
-    const jellyfin = screen.getByRole('link', { name: 'Jellyfin' }).closest('[data-slot=card]')
-    expect(jellyfin).not.toBeNull()
-    const card = within(jellyfin as HTMLElement)
+    const checkout = screen.getByRole('link', { name: 'Checkout' }).closest('[data-slot=card]')
+    expect(checkout).not.toBeNull()
+    const card = within(checkout as HTMLElement)
     expect(card.getByText('Down')).toBeInTheDocument()
     expect(card.getByText('97.08%')).toBeInTheDocument()
     expect(card.getByText(/\d+ ms/)).toBeInTheDocument()
 
-    const nas = within(screen.getByRole('link', { name: 'NAS' }).closest('[data-slot=card]')!)
-    expect(nas.getByText('Unknown')).toBeInTheDocument()
-    expect(nas.getByText('No data')).toBeInTheDocument()
+    const database = within(
+      screen.getByRole('link', { name: 'Database' }).closest('[data-slot=card]')!,
+    )
+    expect(database.getByText('Unknown')).toBeInTheDocument()
+    expect(database.getByText('No data')).toBeInTheDocument()
 
     // Group summaries
     // jsdom trims the space after each hidden comma; browsers keep it.
-    expect(screen.getByRole('button', { name: /^Media, ?1 down$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Home, ?All up, ?1 unstable$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Public, ?1 down$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Apps, ?All up, ?1 unstable$/ })).toBeInTheDocument()
   })
 
   it('links each card to its endpoint page', async () => {
     renderApp('/')
-    expect(await screen.findByRole('link', { name: 'Immich' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Blog' })).toHaveAttribute(
       'href',
-      '/endpoints/immich',
+      '/endpoints/blog',
     )
   })
 
   it('sorts groups worst first through the URL', async () => {
     const { user, router } = renderApp('/')
-    await screen.findByRole('link', { name: 'Jellyfin' })
+    await screen.findByRole('link', { name: 'Checkout' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'status')
     await waitFor(() => {
       expect(router.state.location.href).toBe('/?sort=status')
     })
-    expect(cardNames()).toEqual([
-      'Jellyfin',
-      'Immich',
-      'Navidrome',
-      'NAS',
-      'Router',
-      'Home Assistant',
-    ])
+    expect(cardNames()).toEqual(['Checkout', 'Blog', 'Docs', 'Database', 'Gateway', 'Auth'])
     expect(screen.getByRole('button', { name: 'Down' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('filters through the URL', async () => {
     const { user, router } = renderApp('/')
-    await screen.findByRole('link', { name: 'Jellyfin' })
+    await screen.findByRole('link', { name: 'Checkout' })
 
     await user.click(screen.getByRole('button', { name: 'Down' }))
     await waitFor(() => {
       expect(router.state.location.href).toBe('/?filter=down')
     })
-    expect(cardNames()).toEqual(['Jellyfin'])
+    expect(cardNames()).toEqual(['Checkout'])
 
     await user.click(screen.getByRole('button', { name: 'Unstable' }))
     await waitFor(() => {
-      expect(cardNames()).toEqual(['Home Assistant'])
+      expect(cardNames()).toEqual(['Auth'])
     })
   })
 
   it('searches through the URL and offers to clear filters when nothing matches', async () => {
     const { user, router } = renderApp('/')
     const box = await screen.findByRole('searchbox', { name: 'Search endpoints' })
-    await user.type(box, 'jelly')
+    await user.type(box, 'check')
     await waitFor(() => {
-      expect(router.state.location.href).toBe('/?q=jelly')
+      expect(router.state.location.href).toBe('/?q=check')
     })
-    expect(cardNames()).toEqual(['Jellyfin'])
+    expect(cardNames()).toEqual(['Checkout'])
 
     await user.type(box, 'zzz')
     expect(await screen.findByText('Nothing matches your filters')).toBeInTheDocument()
@@ -122,20 +110,13 @@ describe('overview', () => {
 
   it('sorts by status from the URL', async () => {
     renderApp('/?sort=status')
-    await screen.findByRole('link', { name: 'Jellyfin' })
-    expect(cardNames()).toEqual([
-      'Jellyfin',
-      'Immich',
-      'Navidrome',
-      'NAS',
-      'Router',
-      'Home Assistant',
-    ])
+    await screen.findByRole('link', { name: 'Checkout' })
+    expect(cardNames()).toEqual(['Checkout', 'Blog', 'Docs', 'Database', 'Gateway', 'Auth'])
   })
 
   it('falls back to defaults for invalid search params', async () => {
     const { router } = renderApp('/?filter=x&sort=nope')
-    await screen.findByRole('link', { name: 'Jellyfin' })
+    await screen.findByRole('link', { name: 'Checkout' })
     expect(cardNames()).toHaveLength(6)
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => {
@@ -145,19 +126,19 @@ describe('overview', () => {
 
   it('remembers collapsed groups', async () => {
     const first = renderApp('/')
-    const media = await screen.findByRole('button', { name: /Media/ })
+    const media = await screen.findByRole('button', { name: /Public/ })
     expect(media).toHaveAttribute('aria-expanded', 'true')
     await first.user.click(media)
     expect(media).toHaveAttribute('aria-expanded', 'false')
-    expect(JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]')).toEqual(['Media'])
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]')).toEqual(['Public'])
     first.unmount()
 
     renderApp('/')
-    expect(await screen.findByRole('button', { name: /Media/ })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: /Public/ })).toHaveAttribute(
       'aria-expanded',
       'false',
     )
-    expect(screen.queryByRole('link', { name: 'Jellyfin' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Checkout' })).not.toBeInTheDocument()
   })
 
   it('warns when monitoring data is delayed', async () => {

@@ -43,11 +43,24 @@ export interface EndpointSummary {
   uptime24h: number /* float64 */
 }
 /**
+ * Site is the status page's branding from config.yaml, so one web build serves every
+ * deployment.
+ */
+export interface Site {
+  title: string
+  description: string
+  /**
+   * An http(s) URL or a path on the status page's origin; null shows the default mark.
+   */
+  logoUrl: string | null
+}
+/**
  * StatusSnapshot is `GET /status.json`, written by the checker every minute.
  */
 export interface StatusSnapshot {
   generatedAt: string /* RFC3339 */
   overall: OverallStatus
+  site: Site
   endpoints: EndpointSummary[]
 }
 /**

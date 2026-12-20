@@ -13,6 +13,7 @@ describe('zod schemas match types.ts exactly', () => {
     expectTypeOf<
       z.output<typeof schemas.endpointSummarySchema>
     >().toEqualTypeOf<types.EndpointSummary>()
+    expectTypeOf<z.output<typeof schemas.siteSchema>>().toEqualTypeOf<types.Site>()
     expectTypeOf<
       z.output<typeof schemas.overallStatusSchema>
     >().toEqualTypeOf<types.OverallStatus>()

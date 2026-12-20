@@ -20,11 +20,11 @@ const e = (id: string, group: string, status: EndpointSummary['status'], uptime2
   }) satisfies EndpointSummary
 
 const endpoints = [
-  e('zulu', 'Media', 'up'),
-  e('alpha', 'Media', 'down'),
-  e('mike', 'Infra', 'unknown'),
-  e('bravo', 'Infra', 'up', 0.99),
-  e('kilo', 'Home', 'up'),
+  e('zulu', 'Public', 'up'),
+  e('alpha', 'Public', 'down'),
+  e('mike', 'Infrastructure', 'unknown'),
+  e('bravo', 'Infrastructure', 'up', 0.99),
+  e('kilo', 'Apps', 'up'),
 ]
 
 const names = (groups: ReturnType<typeof buildGroups>) =>
@@ -33,32 +33,32 @@ const names = (groups: ReturnType<typeof buildGroups>) =>
 describe('buildGroups', () => {
   it('groups and sorts by name, groups A→Z', () => {
     expect(names(buildGroups(endpoints, { filter: 'all', sort: 'name' }))).toEqual([
-      ['Home', ['kilo']],
-      ['Infra', ['bravo', 'mike']],
-      ['Media', ['alpha', 'zulu']],
+      ['Apps', ['kilo']],
+      ['Infrastructure', ['bravo', 'mike']],
+      ['Public', ['alpha', 'zulu']],
     ])
   })
 
   it('sorts by status: down, unknown, up; groups with problems first', () => {
     expect(names(buildGroups(endpoints, { filter: 'all', sort: 'status' }))).toEqual([
-      ['Media', ['alpha', 'zulu']],
-      ['Infra', ['mike', 'bravo']],
-      ['Home', ['kilo']],
+      ['Public', ['alpha', 'zulu']],
+      ['Infrastructure', ['mike', 'bravo']],
+      ['Apps', ['kilo']],
     ])
   })
 
   it('filters down and unstable, dropping empty groups', () => {
     expect(names(buildGroups(endpoints, { filter: 'down', sort: 'name' }))).toEqual([
-      ['Media', ['alpha']],
+      ['Public', ['alpha']],
     ])
     expect(names(buildGroups(endpoints, { filter: 'unstable', sort: 'name' }))).toEqual([
-      ['Infra', ['bravo']],
+      ['Infrastructure', ['bravo']],
     ])
   })
 
   it('searches name, group and id, case-insensitively', () => {
-    expect(names(buildGroups(endpoints, { q: 'MED', filter: 'all', sort: 'name' }))).toEqual([
-      ['Media', ['alpha', 'zulu']],
+    expect(names(buildGroups(endpoints, { q: 'PUB', filter: 'all', sort: 'name' }))).toEqual([
+      ['Public', ['alpha', 'zulu']],
     ])
     expect(buildGroups(endpoints, { q: 'nothing', filter: 'all', sort: 'name' })).toEqual([])
   })

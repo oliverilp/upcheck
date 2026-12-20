@@ -37,20 +37,24 @@ describe('default fixtures', () => {
 
   it('mix up, down and unknown endpoints across three groups', () => {
     expect(status.overall).toBe('degraded')
-    expect([...new Set(status.endpoints.map((e) => e.group))]).toEqual(['Media', 'Infra', 'Home'])
-    expect(byId.get('jellyfin')?.status).toBe('down')
-    expect(byId.get('nas')?.status).toBe('unknown')
-    expect(byId.get('immich')).toMatchObject({ status: 'up', uptime24h: 1 })
-    expect(byId.get('home-assistant')?.uptime24h).toBeLessThan(1)
+    expect([...new Set(status.endpoints.map((e) => e.group))]).toEqual([
+      'Public',
+      'Infrastructure',
+      'Apps',
+    ])
+    expect(byId.get('checkout')?.status).toBe('down')
+    expect(byId.get('database')?.status).toBe('unknown')
+    expect(byId.get('blog')).toMatchObject({ status: 'up', uptime24h: 1 })
+    expect(byId.get('auth')?.uptime24h).toBeLessThan(1)
   })
 
   it('have one ongoing incident, for the down endpoint, newest first', () => {
     const { incidents } = buildIncidents('default', now, { limit: 100 })
     const ongoing = incidents.filter((i) => i.endedAt === null)
-    expect(ongoing.map((i) => i.endpointId)).toEqual(['jellyfin'])
+    expect(ongoing.map((i) => i.endpointId)).toEqual(['checkout'])
     const starts = incidents.map((i) => i.startedAt)
     expect(starts).toEqual([...starts].sort().reverse())
-    expect(byId.get('jellyfin')?.since).toBe(ongoing[0]?.startedAt)
+    expect(byId.get('checkout')?.since).toBe(ongoing[0]?.startedAt)
   })
 
   it('give 90 UTC days, oldest first, ending today', () => {
@@ -59,15 +63,15 @@ describe('default fixtures', () => {
     expect(days).toHaveLength(90)
     expect(days.at(-1)?.date).toBe('2026-12-20')
     expect(days[0]?.date).toBe('2026-09-22')
-    // NAS was only just added: no data at all.
-    expect(daily.endpoints.find((e) => e.id === 'nas')?.days.every((d) => d.uptime === null)).toBe(
-      true,
-    )
+    // Database was only just added: no data at all.
+    expect(
+      daily.endpoints.find((e) => e.id === 'database')?.days.every((d) => d.uptime === null),
+    ).toBe(true)
   })
 
   it('keep every history range within 300 points', () => {
     for (const range of ranges) {
-      expect(buildHistory('default', now, 'immich', range).points.length).toBeLessThanOrEqual(300)
+      expect(buildHistory('default', now, 'blog', range).points.length).toBeLessThanOrEqual(300)
     }
   })
 

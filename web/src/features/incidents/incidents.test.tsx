@@ -21,16 +21,16 @@ describe('incidents page', () => {
     const ongoing = await screen.findByRole('region', { name: 'Ongoing' })
     const ongoingRows = within(ongoing).getAllByRole('listitem')
     expect(ongoingRows).toHaveLength(1)
-    expect(ongoingRows[0]).toHaveTextContent('Jellyfin')
+    expect(ongoingRows[0]).toHaveTextContent('Checkout')
     expect(ongoingRows[0]).toHaveTextContent('Ongoing')
     expect(ongoingRows[0]).toHaveTextContent('HTTP 502 Bad Gateway')
     expect(ongoingRows[0]).toHaveTextContent('Down for 42m')
 
     const resolved = section('Resolved').getAllByRole('listitem')
     expect(resolved.length).toBeGreaterThan(3)
-    expect(resolved[0]).toHaveTextContent('Home Assistant')
+    expect(resolved[0]).toHaveTextContent('Auth')
     expect(resolved[0]).toHaveTextContent('Lasted 7m')
-    expect(resolved[2]).toHaveTextContent('Router')
+    expect(resolved[2]).toHaveTextContent('Gateway')
     expect(resolved[2]).toHaveTextContent('Lasted 1h 5m')
     const started = resolved.map((row) => row.querySelector('time')?.getAttribute('dateTime') ?? '')
     expect(started).toEqual([...started].sort().reverse())
@@ -39,9 +39,9 @@ describe('incidents page', () => {
   it('links endpoint names to their pages', async () => {
     renderApp('/incidents')
     const ongoing = await screen.findByRole('region', { name: 'Ongoing' })
-    expect(within(ongoing).getByRole('link', { name: 'Jellyfin' })).toHaveAttribute(
+    expect(within(ongoing).getByRole('link', { name: 'Checkout' })).toHaveAttribute(
       'href',
-      '/endpoints/jellyfin',
+      '/endpoints/checkout',
     )
   })
 

@@ -26,9 +26,16 @@ export const endpointSummarySchema = z.object({
   uptime24h: ratio,
 })
 
+export const siteSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  logoUrl: z.nullable(z.string()),
+})
+
 export const statusSnapshotSchema = z.object({
   generatedAt: timestamp,
   overall: overallStatusSchema,
+  site: siteSchema,
   endpoints: z.array(endpointSummarySchema),
 })
 

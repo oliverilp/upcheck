@@ -1,6 +1,6 @@
-export const APP_NAME = 'upcheck'
+import { DEFAULT_SITE_TITLE } from '@/lib/site'
 
-/** "Jellyfin · upcheck", or just "upcheck". */
-export function pageTitle(part?: string): string {
-  return part ? `${part} · ${APP_NAME}` : APP_NAME
+/** "Website · Example Status", or just the site title. */
+export function pageTitle(part?: string, siteTitle: string = DEFAULT_SITE_TITLE): string {
+  return part ? `${part} · ${siteTitle}` : siteTitle
 }

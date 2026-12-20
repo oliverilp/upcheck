@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { ensure, INCIDENTS_PAGE_LIMIT, incidentsQuery, statusQuery } from '@/api/queries'
 import { IncidentsPage } from '@/features/incidents/incidents-page'
+import { cachedSiteTitle } from '@/lib/site'
 import { pageTitle } from '@/lib/title'
 
 export const Route = createFileRoute('/incidents')({
@@ -13,6 +14,8 @@ export const Route = createFileRoute('/incidents')({
       ensure(queryClient, statusQuery()),
     ])
   },
-  head: () => ({ meta: [{ title: pageTitle('Incidents') }] }),
+  head: ({ match }) => ({
+    meta: [{ title: pageTitle('Incidents', cachedSiteTitle(match.context.queryClient)) }],
+  }),
   component: IncidentsPage,
 })

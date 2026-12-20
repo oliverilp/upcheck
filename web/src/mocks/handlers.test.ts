@@ -31,7 +31,7 @@ describe('mock handlers enforce the contract', () => {
 
   it.each([
     '/api/history?range=24h',
-    '/api/history?ep=immich&range=2d',
+    '/api/history?ep=blog&range=2d',
     '/api/daily?days=91',
     '/api/daily?days=abc',
     '/api/incidents?limit=0',
@@ -43,14 +43,14 @@ describe('mock handlers enforce the contract', () => {
   })
 
   it('return the right Cache-Control per endpoint', async () => {
-    expect((await get('/api/history?ep=immich&range=7d')).cacheControl).toBe('public, s-maxage=60')
+    expect((await get('/api/history?ep=blog&range=7d')).cacheControl).toBe('public, s-maxage=60')
     expect((await get('/api/daily?days=90')).cacheControl).toBe('public, s-maxage=3600')
     expect((await get('/api/incidents?limit=5')).cacheControl).toBe('public, s-maxage=60')
   })
 
   it('filter incidents by endpoint and respect the limit', async () => {
-    const res = await get('/api/incidents?limit=1&ep=jellyfin')
-    expect(res.body).toMatchObject({ incidents: [{ endpointId: 'jellyfin', endedAt: null }] })
+    const res = await get('/api/incidents?limit=1&ep=checkout')
+    expect(res.body).toMatchObject({ incidents: [{ endpointId: 'checkout', endedAt: null }] })
     expect((await get('/api/incidents?ep=nope')).status).toBe(404)
   })
 
@@ -61,6 +61,6 @@ describe('mock handlers enforce the contract', () => {
     expect((await get('/api/daily')).status).toBe(502)
     setScenario('empty')
     expect((await get('/status.json')).body).toMatchObject({ endpoints: [] })
-    expect((await get('/api/history?ep=immich&range=24h')).status).toBe(404)
+    expect((await get('/api/history?ep=blog&range=24h')).status).toBe(404)
   })
 })

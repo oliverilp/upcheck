@@ -22,9 +22,9 @@ describe('endpoint page', () => {
   })
 
   it('shows the header, tiles, charts, uptime periods and events', async () => {
-    renderApp('/endpoints/jellyfin')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Jellyfin' })).toBeInTheDocument()
-    expect(screen.getByText('Media')).toBeInTheDocument()
+    renderApp('/endpoints/checkout')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Checkout' })).toBeInTheDocument()
+    expect(screen.getByText('Public')).toBeInTheDocument()
 
     // Tiles: status from status.json, latency from the selected range
     expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Down')
@@ -63,13 +63,13 @@ describe('endpoint page', () => {
       const url = new URL(request.url)
       if (url.pathname === '/api/history') ranges.push(url.searchParams.get('range'))
     })
-    const { user, router } = renderApp('/endpoints/jellyfin')
+    const { user, router } = renderApp('/endpoints/checkout')
     const history = within(await screen.findByRole('region', { name: 'History' }))
     await history.findByText(/over the last 24 hours, from/)
 
     await user.click(history.getByRole('link', { name: '7d' }))
     await waitFor(() => {
-      expect(router.state.location.href).toBe('/endpoints/jellyfin?range=7d')
+      expect(router.state.location.href).toBe('/endpoints/checkout?range=7d')
     })
     expect(await history.findByText(/over the last 7 days, from/)).toBeInTheDocument()
     expect(history.getByRole('link', { name: '7d' })).toHaveAttribute('aria-current', 'page')
@@ -83,9 +83,9 @@ describe('endpoint page', () => {
   })
 
   it('falls back to 24h for an invalid range and drops it from the URL', async () => {
-    const { router } = renderApp('/endpoints/jellyfin?range=foo')
+    const { router } = renderApp('/endpoints/checkout?range=foo')
     expect(await screen.findByText(/over the last 24 hours, from/)).toBeInTheDocument()
-    expect(router.state.location.href).toBe('/endpoints/jellyfin')
+    expect(router.state.location.href).toBe('/endpoints/checkout')
   })
 
   it('shows a not-found page for an unknown endpoint', async () => {
@@ -107,8 +107,8 @@ describe('endpoint page', () => {
         HttpResponse.json({ error: { code: 'internal', message: 'boom' } }, { status: 500 }),
       ),
     )
-    renderApp('/endpoints/jellyfin')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Jellyfin' })).toBeInTheDocument()
+    renderApp('/endpoints/checkout')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Checkout' })).toBeInTheDocument()
     expect(await screen.findByText('Charts are unavailable right now')).toBeInTheDocument()
     expect(screen.getAllByText('History unavailable')).toHaveLength(2)
     expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Down')
@@ -117,7 +117,7 @@ describe('endpoint page', () => {
   })
 
   it('shows the history as a table on request', async () => {
-    const { user } = renderApp('/endpoints/jellyfin')
+    const { user } = renderApp('/endpoints/checkout')
     await screen.findByText(/over the last 24 hours, from/)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     await user.click(screen.getByText('Show data as a table'))

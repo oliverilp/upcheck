@@ -209,11 +209,22 @@ func (c *Checker) pageURL(id string) string {
 	return c.Config.Site.URL + "/endpoints/" + id
 }
 
+// SiteOf is the branding published in status.json.
+func SiteOf(s config.Site) contract.Site {
+	site := contract.Site{Title: s.Title, Description: s.Description}
+	if s.LogoURL != "" {
+		logo := s.LogoURL
+		site.LogoURL = &logo
+	}
+	return site
+}
+
 // BuildSnapshot makes status.json from the endpoints' states, in config order. An endpoint
 // without a state is unknown; one without checks in the last 24 hours has uptime 0.
 func BuildSnapshot(cfg config.Config, states map[string]monitor.State, uptime24h map[string]float64, generatedAt time.Time) contract.StatusSnapshot {
 	snap := contract.StatusSnapshot{
 		GeneratedAt: contract.Time(generatedAt),
+		Site:        SiteOf(cfg.Site),
 		Endpoints:   make([]contract.EndpointSummary, 0, len(cfg.Endpoints)),
 	}
 	down := 0

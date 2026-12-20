@@ -377,3 +377,15 @@ func TestBuildSnapshotWithoutState(t *testing.T) {
 		t.Errorf("empty = %+v", empty)
 	}
 }
+
+func TestBuildSnapshotPublishesTheSite(t *testing.T) {
+	cfg := config.Config{Site: config.Site{URL: "https://status.example.com", Title: "Example Status", Description: "Example's services."}}
+	s := BuildSnapshot(cfg, nil, nil, t0)
+	if s.Site.Title != "Example Status" || s.Site.Description != "Example's services." || s.Site.LogoURL != nil {
+		t.Errorf("site = %+v", s.Site)
+	}
+	cfg.Site.LogoURL = "/logo.svg"
+	if s := BuildSnapshot(cfg, nil, nil, t0); s.Site.LogoURL == nil || *s.Site.LogoURL != "/logo.svg" {
+		t.Errorf("logoUrl = %v", s.Site.LogoURL)
+	}
+}

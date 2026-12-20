@@ -12,17 +12,17 @@ describe('query options', () => {
   })
 
   it('keep previous history only for the same endpoint', () => {
-    const { placeholderData } = historyQuery('immich', '7d')
+    const { placeholderData } = historyQuery('blog', '7d')
     expect(typeof placeholderData).toBe('function')
     if (typeof placeholderData !== 'function') return
     const previous = {
-      endpointId: 'immich',
+      endpointId: 'blog',
       range: '24h' as const,
       resolution: 'raw' as const,
       points: [],
     }
-    const sameEndpoint = { queryKey: queryKeys.history('immich', '24h') }
-    const otherEndpoint = { queryKey: queryKeys.history('jellyfin', '24h') }
+    const sameEndpoint = { queryKey: queryKeys.history('blog', '24h') }
+    const otherEndpoint = { queryKey: queryKeys.history('checkout', '24h') }
     // @ts-expect-error: only queryKey matters to the placeholder function
     expect(placeholderData(previous, sameEndpoint)).toBe(previous)
     // @ts-expect-error: as above
@@ -31,9 +31,9 @@ describe('query options', () => {
 
   it('normalise incident keys', () => {
     expect(incidentsQuery({ limit: 20 }).queryKey).toEqual(['incidents', { limit: 20, ep: null }])
-    expect(incidentsQuery({ limit: 20, ep: 'nas' }).queryKey).toEqual([
+    expect(incidentsQuery({ limit: 20, ep: 'database' }).queryKey).toEqual([
       'incidents',
-      { limit: 20, ep: 'nas' },
+      { limit: 20, ep: 'database' },
     ])
   })
 })
