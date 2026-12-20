@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     restoreMocks: true,
     unstubEnvs: true,
+    setupFiles: ['test/quiet-nest-logger.setup.ts'],
     projects: [
       {
         extends: true,

@@ -8,7 +8,7 @@ import {
   type NotifierName,
   type StatusRange,
 } from './app-config.ts'
-import { formatGoDuration, parseGoDuration } from './go-duration.ts'
+import { formatGoDuration, parseGoDuration } from '../common/go-duration.ts'
 
 // The rules for config.yaml, with the Go backend's messages. Every problem is reported at once, so
 // the cross-field rules also run when a field already failed (`when: isObject`).

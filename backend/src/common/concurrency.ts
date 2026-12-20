@@ -24,3 +24,24 @@ export async function mapWithConcurrency<T, R>(
   }
   return results
 }
+
+/**
+ * A limiter shared by several groups of tasks: `limit(task)` starts the task when fewer than
+ * `concurrency` tasks of this limiter are running.
+ */
+export function createLimiter(concurrency: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (running >= concurrency) {
+      await new Promise<void>((resolve) => waiting.push(resolve))
+    }
+    running++
+    try {
+      return await task()
+    } finally {
+      running--
+      waiting.shift()?.()
+    }
+  }
+}
