@@ -7,35 +7,29 @@ import { embedConfig } from './build/embed-config.ts'
 const configPath = fileURLToPath(new URL('config.yaml', import.meta.url))
 
 // Every build is one self-contained ESM file per entry: all dependencies, the AWS SDK
-// included, are bundled in, and config.yaml is embedded.
-const common = {
-  platform: 'node',
-  target: 'node24',
-  format: 'esm',
-  fixedExtension: true,
-  dts: false,
-  plugins: [embedConfig(configPath)],
-  deps: { alwaysBundle: [/./], onlyBundle: false },
-} satisfies UserConfig
+// included, are bundled in (dynamic imports too), and config.yaml is embedded.
+function bundle(entry: string, outDir: string, name: string, options: UserConfig = {}): UserConfig {
+  return {
+    entry: { [name]: entry },
+    outDir,
+    platform: 'node',
+    target: 'node24',
+    format: 'esm',
+    fixedExtension: true,
+    dts: false,
+    plugins: [embedConfig(configPath)],
+    deps: { alwaysBundle: [/./], onlyBundle: false },
+    outputOptions: { codeSplitting: false },
+    ...options,
+  }
+}
 
 export default defineConfig([
   // Lambda (nodejs24.x, arm64): handler `index.handler` in each folder.
-  { ...common, entry: { index: 'src/main/api.lambda.ts' }, outDir: 'dist/api', minify: true },
-  {
-    ...common,
-    entry: { index: 'src/main/checker.lambda.ts' },
-    outDir: 'dist/checker',
-    minify: true,
-  },
+  bundle('src/main/api.lambda.ts', 'dist/api', 'index', { minify: true }),
+  bundle('src/main/checker.lambda.ts', 'dist/checker', 'index', { minify: true }),
   // Local processes, the equivalent of `go run`.
-  {
-    ...common,
-    entry: {
-      api: 'src/main/api.local.ts',
-      checker: 'src/main/checker.local.ts',
-      devsetup: 'src/main/devsetup.ts',
-    },
-    outDir: 'dist/local',
-    sourcemap: true,
-  },
+  bundle('src/main/api.local.ts', 'dist/local', 'api', { sourcemap: true, clean: false }),
+  bundle('src/main/checker.local.ts', 'dist/local', 'checker', { sourcemap: true, clean: false }),
+  bundle('src/main/devsetup.ts', 'dist/local', 'devsetup', { sourcemap: true, clean: false }),
 ])

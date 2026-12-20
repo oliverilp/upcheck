@@ -34,6 +34,9 @@ import type { CheckerStore, TimedRollup } from '../store/index.ts'
 
 import { buildSnapshot } from './snapshot.ts'
 
+/** How long one run may take. Probes take at most 15 s; the rest is writes and alerts. */
+export const RUN_TIMEOUT_MS = 50_000
+
 /** Parallel store writes, to stay friendly with the table's 5 WCU/s. */
 const WRITE_CONCURRENCY = 4
 

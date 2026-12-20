@@ -2,7 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { API_ERROR_CODES, type ApiErrorBody, type ApiErrorCode } from '@upcheck/contract'
 import type { Context } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 import { ENDPOINT_ID_PATTERN, findEndpoint, type Config } from '../config/index.ts'
 import { toGoJson } from '../shared/index.ts'
@@ -56,8 +56,8 @@ export function sendError(
  * first problem's message otherwise. A repeated parameter counts with its first value, as
  * in Go's url.Values.Get.
  */
-export function validQuery<T extends z.core.$ZodType>(schema: T) {
-  return zValidator('query', z.preprocess(firstValues, schema), (result, c) => {
+export function validQuery<T extends z.ZodMiniType>(schema: T) {
+  return zValidator('query', z.pipe(z.transform(firstValues), schema), (result, c) => {
     if (result.success) return undefined
     const message = result.error.issues[0]?.message ?? 'invalid query'
     return sendError(c, 400, API_ERROR_CODES.invalidParameter, message)

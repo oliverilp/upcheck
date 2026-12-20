@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "description": "upcheck backend in TypeScript: the checker and the read-only API (Hono), as Lambda bundles or local processes",
   "type": "module",
+  "sideEffects": [
+    "./src/main/**"
+  ],
   "engines": {
     "node": ">=24"
   },
