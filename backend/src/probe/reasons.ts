@@ -4,8 +4,9 @@ import { formatDuration } from '../shared/index.ts'
 
 // Failed checks get their reason from this fixed vocabulary (besides "HTTP <code> <text>" and
 // "Timed out after <duration>"): reasons are public (/api/incidents), and error messages
-// contain URLs and hostnames that must stay private. Errors are mapped by their `code`,
-// never by their message, and the message is never passed on.
+// contain URLs and hostnames that must stay private. Errors are mapped by their `code` (or,
+// for undici's HTTPParserError, which has none, by its class name), never by their message,
+// and the message is never passed on.
 
 export const REASONS = {
   keywordMissing: 'Expected keyword not found in response body',
@@ -90,7 +91,8 @@ export type Abort = 'timeout' | 'cancelled'
 export function reasonForError(error: unknown, elapsedMs: number, abort?: Abort): string {
   if (abort === 'timeout') return timedOut(elapsedMs)
   if (abort === 'cancelled') return REASONS.cancelled
-  const codes = errorCodes(error)
+  const chain = errorChain(error)
+  const codes = chain.flatMap((e) => ('code' in e && typeof e.code === 'string' ? [e.code] : []))
   const has = (code: string) => codes.includes(code)
   const any = (set: ReadonlySet<string>) => codes.some((code) => set.has(code))
 
@@ -110,7 +112,11 @@ export function reasonForError(error: unknown, elapsedMs: number, abort?: Abort)
   if (has('EPROTO') || codes.some((code) => code.startsWith('ERR_SSL_')))
     return REASONS.tlsHandshake
   if (any(CONN_CLOSED)) return REASONS.connClosed
-  if (codes.some((code) => code.startsWith('HPE_'))) return REASONS.malformed
+  if (
+    codes.some((code) => code.startsWith('HPE_')) ||
+    chain.some((e) => 'name' in e && e.name === 'HTTPParserError')
+  )
+    return REASONS.malformed
   if (any(INVALID_REQUEST)) return REASONS.invalidRequest
   return REASONS.requestFailed
 }
@@ -126,13 +132,12 @@ export function statusReason(code: number): string {
   return text === undefined ? `HTTP ${code}` : `HTTP ${code} ${text}`
 }
 
-/** The `code` of the error and of everything it wraps (causes and AggregateError members). */
-function errorCodes(error: unknown, seen = new Set<unknown>()): string[] {
+/** The error and everything it wraps (causes and AggregateError members). */
+function errorChain(error: unknown, seen = new Set<unknown>()): object[] {
   if (typeof error !== 'object' || error === null || seen.has(error)) return []
   seen.add(error)
-  const own = 'code' in error && typeof error.code === 'string' ? [error.code] : []
-  const cause = 'cause' in error ? errorCodes(error.cause, seen) : []
+  const cause = 'cause' in error ? errorChain(error.cause, seen) : []
   const members =
-    error instanceof AggregateError ? error.errors.flatMap((e: unknown) => errorCodes(e, seen)) : []
-  return [...own, ...cause, ...members]
+    error instanceof AggregateError ? error.errors.flatMap((e: unknown) => errorChain(e, seen)) : []
+  return [error, ...cause, ...members]
 }

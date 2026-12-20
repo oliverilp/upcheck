@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createServer as createHttpServer, type RequestListener, type Server } from 'node:http'
 import { createSecureServer } from 'node:http2'
 import { createServer as createHttpsServer } from 'node:https'
-import type { AddressInfo } from 'node:net'
+import { createServer as createTcpServer, type AddressInfo } from 'node:net'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -22,7 +22,9 @@ afterEach(() => {
   }
 })
 
-async function listen(server: Server | ReturnType<typeof createSecureServer>): Promise<number> {
+async function listen(
+  server: Server | ReturnType<typeof createSecureServer> | ReturnType<typeof createTcpServer>,
+): Promise<number> {
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   return (server.address() as AddressInfo).port
@@ -203,6 +205,17 @@ describe('the HTTP prober', () => {
     })
   })
 
+  it('calls a reply that is not HTTP malformed', async () => {
+    const server = createTcpServer((socket) => {
+      socket.once('data', () => socket.end('SSH-2.0-OpenSSH_9.6\r\nnot http\r\n\r\n'))
+    })
+    const port = await listen(server)
+    expect(await probe(endpoint(`http://127.0.0.1:${port}`))).toMatchObject({
+      ok: false,
+      reason: REASONS.malformed,
+    })
+  })
+
   it('speaks HTTP/2 when the server offers it', async () => {
     const server = createSecureServer({ cert, key, allowHTTP1: false }, (_, res) =>
       res.end('h2 pong'),
@@ -260,6 +273,10 @@ describe('reasonForError', () => {
     [coded('ERR_TLS_HANDSHAKE_TIMEOUT'), REASONS.tlsHandshakeTimeout],
     [coded('UND_ERR_SOCKET'), REASONS.connClosed],
     [coded('HPE_INVALID_CONSTANT'), REASONS.malformed],
+    [
+      Object.assign(new Error(`bad reply from ${host}`), { name: 'HTTPParserError' }),
+      REASONS.malformed,
+    ],
     [coded('UND_ERR_INVALID_ARG'), REASONS.invalidRequest],
     [new Error(`something new at ${host}`), REASONS.requestFailed],
     ['not even an error', REASONS.requestFailed],
