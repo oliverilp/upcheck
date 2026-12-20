@@ -1,0 +1,28 @@
+# Monitored endpoints, alerting and branding. Stored in SSM; the checker rereads it every run.
+# Reference: app/config.example.yaml in the upcheck repository.
+
+site:
+  title: Example Status
+  description: Live status and uptime of Example services.
+
+alerting:
+  failureThreshold: 2
+  recoveryThreshold: 1
+  # Secrets come from SecureString parameters under the module's secrets_parameter_prefix:
+  # /upcheck/telegram-bot-token, /upcheck/telegram-chat-id, /upcheck/discord-webhook-url.
+  notifiers: []
+
+endpoints:
+  - id: website
+    name: Website
+    group: Public
+    url: https://example.com
+    keyword: Example Domain
+
+  - id: docs
+    name: Docs
+    group: Public
+    url: https://www.iana.org/help/example-domains
+    method: HEAD
+    expectedStatus: [200]
+    timeout: 5s

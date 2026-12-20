@@ -1,0 +1,31 @@
+# Regenerate with `terraform-docs .` in this directory (or `task docs:terraform`).
+formatter: markdown table
+version: ">= 0.19.0, < 1.0.0"
+
+output:
+  file: README.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->
+
+sections:
+  hide:
+    - modules
+
+sort:
+  enabled: true
+  by: required
+
+settings:
+  anchor: false
+  default: true
+  escape: true
+  hide-empty: true
+  html: false
+  indent: 3
+  lockfile: false
+  required: true
+  sensitive: true
+  type: true
