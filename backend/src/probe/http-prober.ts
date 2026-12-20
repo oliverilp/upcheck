@@ -1,13 +1,11 @@
-import { pipeline, type Readable } from 'node:stream'
-import { createGunzip } from 'node:zlib'
+import type { Readable } from 'node:stream'
 
 import { Agent, request } from 'undici'
 
 import { statusMatches } from '../config/index.ts'
 import type { CheckResult } from '../domain/index.ts'
 
-import { REASONS, reasonForError, type Abort } from './reasons.ts'
-import { statusReason } from './status-text.ts'
+import { REASONS, reasonForError, statusReason, type Abort } from './reasons.ts'
 import { MAX_BODY_BYTES, USER_AGENT, type Prober } from './types.ts'
 
 export type HttpProberOptions = {
@@ -51,8 +49,8 @@ export function createHttpProber(options: HttpProberOptions = {}): Prober {
         const response = await request(endpoint.url, {
           dispatcher: agent,
           method: endpoint.method,
-          // Like Go's transport: ask for gzip and decompress it before the keyword search.
-          headers: { 'user-agent': USER_AGENT, 'accept-encoding': 'gzip' },
+          // No Accept-Encoding, so the body arrives uncompressed for the keyword search.
+          headers: { 'user-agent': USER_AGENT },
           reset: true,
           signal,
         })
@@ -65,12 +63,7 @@ export function createHttpProber(options: HttpProberOptions = {}): Prober {
           return result
         }
         if (endpoint.keyword !== '') {
-          const gzipped =
-            String(response.headers['content-encoding'] ?? '').toLowerCase() === 'gzip'
-          const stream = gzipped
-            ? pipeline(response.body, createGunzip(), () => undefined)
-            : response.body
-          const body = await readPrefix(stream, MAX_BODY_BYTES)
+          const body = await readPrefix(response.body, MAX_BODY_BYTES)
           if (!body.includes(Buffer.from(endpoint.keyword))) {
             result.reason = REASONS.keywordMissing
             return result

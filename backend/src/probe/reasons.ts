@@ -1,3 +1,5 @@
+import { STATUS_CODES } from 'node:http'
+
 import { formatDuration } from '../shared/index.ts'
 
 // Failed checks get their reason from this fixed vocabulary (besides "HTTP <code> <text>" and
@@ -113,15 +115,15 @@ export function reasonForError(error: unknown, elapsedMs: number, abort?: Abort)
   return REASONS.requestFailed
 }
 
-/** "Timed out after 1s": the elapsed time, rounded the way the Go version rounded it. */
+/** "Timed out after 2.5s": how long the check ran. */
 export function timedOut(elapsedMs: number): string {
-  return `Timed out after ${formatDuration(roundDuration(elapsedMs))}`
+  return `Timed out after ${formatDuration(elapsedMs)}`
 }
 
-/** Rounds to whole seconds, or to 100 ms under 10 s ("2.5s", "10s"), halves away from zero like Go. */
-export function roundDuration(ms: number): number {
-  const unit = ms >= 10_000 ? 1000 : 100
-  return Math.round(ms / unit) * unit
+/** "HTTP 502 Bad Gateway", or "HTTP 599" for a code without a standard text. */
+export function statusReason(code: number): string {
+  const text = STATUS_CODES[code]
+  return text === undefined ? `HTTP ${code}` : `HTTP ${code} ${text}`
 }
 
 /** The `code` of the error and of everything it wraps (causes and AggregateError members). */

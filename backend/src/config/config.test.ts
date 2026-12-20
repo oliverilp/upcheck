@@ -77,48 +77,60 @@ site:
 alerting:
   failureThreshold: 0
   recoveryThreshold: 11
-  notifiers: [slack, telegram, telegram]
+  notifiers: [slack]
 endpoints:
   - id: Bad_ID
     name: ""
-    group: ""
+    group: " "
     url: ftp://example.com
     method: POST
-    expectedStatus: ["abc", "600", "399-200"]
+    expectedStatus: ["abc", 600, "399-200"]
     timeout: 20s
   - id: ok
     name: OK
     group: G
     url: https://example.com
-    method: HEAD
-    keyword: hello
     timeout: soon
-  - id: ok
-    name: Dup
-    group: G
-    url: https://example.com
 `)
     for (const want of [
       'site.url: must be an absolute http(s) URL',
-      'alerting.failureThreshold: must be between 1 and 10, got 0',
-      'alerting.recoveryThreshold: must be between 1 and 10, got 11',
-      'alerting.notifiers[0]: unknown notifier "slack"',
-      'alerting.notifiers[2]: "telegram" is listed twice',
-      'endpoints[0] (Bad_ID): id: must match',
-      'endpoints[0] (Bad_ID): name: is required',
-      'endpoints[0] (Bad_ID): group: is required',
-      'endpoints[0] (Bad_ID): url: must be an absolute http(s) URL',
-      'endpoints[0] (Bad_ID): method: must be GET or HEAD, got "POST"',
-      'endpoints[0] (Bad_ID): expectedStatus[0]: "abc" is not a status code',
-      'endpoints[0] (Bad_ID): expectedStatus[1]: "600" is outside 100-599',
-      'endpoints[0] (Bad_ID): expectedStatus[2]: "399-200" has its bounds the wrong way round',
-      'endpoints[0] (Bad_ID): timeout: must be between 1s and 15s, got 20s',
-      'endpoints[1] (ok): keyword: needs method GET',
-      'endpoints[1] (ok): timeout: "soon" is not a duration',
-      'endpoints[2] (ok): id is already used by endpoints[1]',
+      'alerting.failureThreshold: must be between 1 and 10',
+      'alerting.recoveryThreshold: must be between 1 and 10',
+      'alerting.notifiers[0]: Invalid option',
+      'endpoints[0].id: must match',
+      'endpoints[0].name: is required',
+      'endpoints[0].group: is required',
+      'endpoints[0].url: must be an absolute http(s) URL',
+      'endpoints[0].method: must be GET or HEAD',
+      'endpoints[0].expectedStatus[0]: must be a status code or a range like 200-299',
+      'endpoints[0].expectedStatus[1]: must be within 100-599',
+      'endpoints[0].expectedStatus[2]: must be within 100-599',
+      'endpoints[0].timeout: must be between 1s and 15s',
+      'endpoints[1].timeout: must be a duration like 10s or 2500ms',
     ]) {
       expect(message).toContain(want)
     }
+  })
+
+  it('rejects a keyword on a HEAD check', () => {
+    expect(
+      configError(`
+endpoints:
+  - {id: a, name: A, group: G, url: 'https://example.com', method: HEAD, keyword: hello}
+`),
+    ).toContain('endpoints[0].keyword: needs method GET')
+  })
+
+  it('rejects duplicates', () => {
+    const message = configError(`
+alerting:
+  notifiers: [telegram, telegram]
+endpoints:
+  - {id: a, name: A, group: G, url: 'https://example.com'}
+  - {id: a, name: B, group: G, url: 'https://example.com'}
+`)
+    expect(message).toContain('alerting.notifiers: lists a notifier twice')
+    expect(message).toContain('endpoints[1].id: "a" is already used by endpoints[0]')
   })
 
   it('rejects unknown keys', () => {
@@ -138,7 +150,7 @@ endpoints:
     ['an empty list', 'endpoints: []\n'],
     ['no key', 'alerting:\n  failureThreshold: 2\n'],
   ])('requires endpoints (%s)', (_, yamlText) => {
-    expect(configError(yamlText)).toContain('at least one endpoint')
+    expect(configError(yamlText)).toContain('endpoints: must list at least one endpoint')
   })
 
   it('limits the endpoint count', () => {

@@ -3,14 +3,12 @@ import { createServer as createHttpServer, type RequestListener, type Server } f
 import { createSecureServer } from 'node:http2'
 import { createServer as createHttpsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
-import { gzipSync } from 'node:zlib'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Endpoint } from '../config/index.ts'
 
 import { createHttpProber, MAX_BODY_BYTES, REASONS, reasonForError, USER_AGENT } from './index.ts'
-import { roundDuration } from './reasons.ts'
 
 const cert = readFileSync(new URL('testdata/test-cert.pem', import.meta.url), 'utf8')
 const key = readFileSync(new URL('testdata/test-key.pem', import.meta.url), 'utf8')
@@ -136,9 +134,8 @@ describe('the HTTP prober', () => {
   it('searches the first 1 MiB of the body for the keyword', async () => {
     const big = 'a'.repeat(MAX_BODY_BYTES) + 'needle'
     const url = await httpServer((req, res) => {
+      expect(req.headers['accept-encoding']).toBeUndefined()
       if (req.url === '/big') res.end(big)
-      else if (req.url === '/gzip')
-        res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync('status: pong'))
       else res.end('<html>status: pong</html>')
     })
     expect((await probe(endpoint(url, { keyword: 'pong' }))).ok).toBe(true)
@@ -150,7 +147,6 @@ describe('the HTTP prober', () => {
       ok: false,
       reason: REASONS.keywordMissing,
     })
-    expect((await probe(endpoint(`${url}/gzip`, { keyword: 'pong' }))).ok).toBe(true)
   })
 
   it('times out', async () => {
@@ -196,7 +192,7 @@ describe('the HTTP prober', () => {
       reason: REASONS.certHostname,
     })
 
-    // Plain HTTP spoken to a TLS port: Node's TLS server hangs up (Go's answered 400).
+    // Plain HTTP spoken to a TLS port: Node's TLS server hangs up.
     const plainToTls = await probe(endpoint(url.replace('https://', 'http://')))
     expect(plainToTls.ok).toBe(false)
     // TLS spoken to a plain HTTP port.
@@ -279,16 +275,5 @@ describe('reasonForError', () => {
   it('reports our own timeout and the caller cancelling first', () => {
     expect(reasonForError(coded('ECONNRESET'), 1004, 'timeout')).toBe('Timed out after 1s')
     expect(reasonForError(coded('ECONNRESET'), 1004, 'cancelled')).toBe(REASONS.cancelled)
-  })
-})
-
-describe('roundDuration', () => {
-  it.each([
-    [2549, 2500],
-    [1001, 1000],
-    [10_400, 10_000],
-    [14_600, 15_000],
-  ])('%d ms → %d ms', (input, want) => {
-    expect(roundDuration(input)).toBe(want)
   })
 })
