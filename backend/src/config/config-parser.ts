@@ -20,7 +20,9 @@ export class ConfigError extends Error {
 export function parseConfig(yaml: string): AppConfig {
   let document: unknown
   try {
-    document = parseYaml(yaml) ?? {} // an empty file has no settings
+    // A key with no value (`alerting:` with its lines commented out) counts as missing, and an
+    // empty file as one without settings.
+    document = (parseYaml(yaml, (_key, value) => value ?? undefined) as unknown) ?? {}
   } catch (error) {
     throw new ConfigError(
       `invalid config.yaml: ${error instanceof Error ? error.message : String(error)}`,

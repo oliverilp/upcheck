@@ -136,6 +136,12 @@ endpoints:
     expect(() => parseConfig(`endpoints:\n${lines.join('\n')}\n`)).toThrow(/at most 50 endpoints/)
   })
 
+  it('treats a key with no value as missing', () => {
+    const config = parseConfig(configWith({ keyword: null, timeout: null }, 'site:\nalerting:'))
+    expect(config.alerting.failureThreshold).toBe(2)
+    expect(config.endpoints[0]).toMatchObject({ keyword: '', timeoutMs: 10_000 })
+  })
+
   it('rejects malformed YAML and an empty document', () => {
     expect(() => parseConfig('endpoints: [\n')).toThrow(ConfigError)
     expect(() => parseConfig('')).toThrow(ConfigError)
