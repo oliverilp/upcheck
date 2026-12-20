@@ -117,3 +117,75 @@ tasks:
       - task: lint
       - task: test
       - task: vuln
+
+  # TypeScript backend (backend/): the NestJS rewrite of app/. It reads and writes the same table,
+  # so it can run against the data the Go tasks set up. Needs Node 26 and pnpm 12 (`nvm use`).
+
+  be:setup:
+    desc: 'TS backend: first-time setup (config.yaml, .env, pnpm install, DynamoDB Local, build, table, seed data)'
+    cmds:
+      - test -f app/config.yaml || cp app/config.example.yaml app/config.yaml
+      - test -f .env || cp .env.example .env
+      - pnpm install
+      - task: db:up
+      # A new task process, so it loads the .env that may have just been created.
+      - '{{.TASK_EXE}} be:devsetup -- --seed'
+
+  be:devsetup:
+    desc: 'TS backend: create the local table with TTL (`-- --seed` loads fake history, `-- --reset --seed` starts over)'
+    dir: backend
+    deps: [be:build]
+    cmds:
+      - node --enable-source-maps dist/local/devsetup.mjs {{.CLI_ARGS}}
+
+  be:dev:
+    desc: 'TS backend: DynamoDB Local + API (UPCHECK_API_ADDR, default :8080) + checker every 15s (run `pnpm dev` in web/ too)'
+    cmds:
+      - task: db:up
+      - task: be:dev:both
+
+  be:dev:both:
+    internal: true
+    deps: [be:dev:api, be:dev:checker]
+
+  be:dev:api:
+    desc: 'TS backend: run the API locally (UPCHECK_API_ADDR, default :8080)'
+    dir: backend
+    deps: [be:build]
+    cmds:
+      - node --enable-source-maps dist/local/api.mjs {{.CLI_ARGS}}
+
+  be:dev:checker:
+    desc: 'TS backend: run the checker locally (default --interval 15s; e.g. task be:dev:checker -- --once)'
+    dir: backend
+    deps: [be:build]
+    cmds:
+      - node --enable-source-maps dist/local/checker.mjs {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}--interval 15s{{end}}
+
+  be:test:
+    desc: 'TS backend: unit tests (no Docker needed)'
+    dir: backend
+    cmds:
+      - pnpm test
+
+  be:test:integration:
+    desc: 'TS backend: unit and integration tests; starts DynamoDB Local with Testcontainers (needs Docker)'
+    dir: backend
+    cmds:
+      - pnpm test:integration
+
+  be:build:
+    desc: 'TS backend: bundle the Lambdas (backend/dist/{api,checker}/index.mjs) and the local programs with Rolldown'
+    dir: backend
+    run: once
+    preconditions:
+      - sh: test -f ../app/config.yaml
+        msg: 'app/config.yaml is missing: copy app/config.example.yaml or run `task be:setup`'
+    cmds:
+      - pnpm build
+      - ls -l dist/api/index.mjs dist/checker/index.mjs
+
+  be:check:
+    desc: 'TS backend: typecheck, lint, format and unit tests of backend/, packages/contract and web/'
+    cmds:
+      - pnpm check
