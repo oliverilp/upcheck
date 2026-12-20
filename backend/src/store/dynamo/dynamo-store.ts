@@ -24,6 +24,8 @@ import {
 import { HOURLY_TTL, IncidentMismatchError, type Store } from '../types.ts'
 
 import {
+  alertFromItem,
+  alertItem,
   checkFromItem,
   checkItem,
   incidentFromItem,
@@ -31,17 +33,20 @@ import {
   rollupFromItem,
   stateFromItem,
   stateItem,
+  type AlertItem,
   type CheckItem,
   type IncidentItem,
   type RollupItem,
   type StateItem,
 } from './items.ts'
 import {
+  ALERT_PK,
   DAY_PREFIX,
   ENDPOINT_INCIDENT_PREFIX,
   HOUR_PREFIX,
   INCIDENT_PK,
   STATE_PK,
+  alertSK,
   checkSK,
   daySK,
   endpointIncidentSK,
@@ -103,6 +108,7 @@ export function createDynamoStore(deps: DynamoStoreDeps): Store {
     )
   }
 
+  /** Sets endedAt on both copies of an open incident; fails the transaction if it isn't open. */
   function closeIncident(
     endpointId: string,
     start: EpochSeconds,
@@ -116,7 +122,7 @@ export function createDynamoStore(deps: DynamoStoreDeps): Store {
         TableName: table,
         Key: { PK, SK },
         UpdateExpression: 'SET endedAt = :end',
-        ConditionExpression: 'attribute_exists(PK)',
+        ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(endedAt)',
         ExpressionAttributeValues: { ':end': end },
       },
     }))
@@ -208,11 +214,14 @@ export function createDynamoStore(deps: DynamoStoreDeps): Store {
         .catch(rethrow(`put state ${state.endpointId}`))
     },
 
-    // One TransactWriteItems with the state and both incident copies (3 items, 6 WCU). If an
-    // incident copy isn't where it should be, the state is saved on its own.
+    // One TransactWriteItems with the state, both incident copies and the alert (4 items,
+    // 8 WCU). If an incident copy isn't where it should be, the state is saved on its own.
     async saveTransition(state, transition, signal) {
       const opens = opensIncident(transition)
-      const items: TransactItem[] = [{ Put: { TableName: table, Item: stateItem(state) } }]
+      const items: TransactItem[] = [
+        { Put: { TableName: table, Item: stateItem(state) } },
+        { Put: { TableName: table, Item: alertItem(transition) } },
+      ]
       if (opens) {
         const incident = {
           endpointId: transition.endpointId,
@@ -235,8 +244,28 @@ export function createDynamoStore(deps: DynamoStoreDeps): Store {
       await store.saveState(state, signal)
       const when = `${transition.endpointId} at ${toRfc3339(transition.incidentStart)}`
       throw new IncidentMismatchError(
-        opens ? `incident ${when} already exists` : `no incident ${when} to close`,
+        opens ? `incident ${when} already exists` : `no open incident ${when} to close`,
       )
+    },
+
+    async pendingAlerts(signal) {
+      const items = await queryAll<AlertItem>(
+        { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': ALERT_PK } },
+        signal,
+      ).catch(rethrow('query pending alerts'))
+      return items.map(alertFromItem)
+    },
+
+    async clearAlert(transition, signal) {
+      await client
+        .send(
+          new DeleteCommand({
+            TableName: table,
+            Key: { PK: ALERT_PK, SK: alertSK(transition.at, transition.endpointId) },
+          }),
+          { abortSignal: signal },
+        )
+        .catch(rethrow(`clear alert ${transition.endpointId}`))
     },
 
     // Delete STATE/<id> and, if the endpoint was down, close its incident. A missing incident

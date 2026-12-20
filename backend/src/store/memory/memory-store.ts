@@ -6,6 +6,7 @@ import {
   type EndpointState,
   type Incident,
   type Rollup,
+  type Transition,
 } from '../../domain/index.ts'
 import { startOfHour, toRfc3339, utcDate } from '../../shared/index.ts'
 import { IncidentMismatchError, type DatedRollup, type Store, type TimedRollup } from '../types.ts'
@@ -20,6 +21,7 @@ export function createMemoryStore(): Store {
   const daily = new Map<string, Map<string, Rollup>>() // endpoint → date → rollup
   const states = new Map<string, EndpointState>()
   const incidents = new Map<string, Map<number, Incident>>() // endpoint → start → incident
+  const alerts = new Map<string, Transition>() // "<at>#<endpoint>" → alert
 
   return {
     states() {
@@ -58,11 +60,24 @@ export function createMemoryStore(): Store {
           startedAt: start,
           reason: transition.reason,
         })
-        return Promise.resolve()
+      } else {
+        if (existing?.endedAt !== undefined || existing === undefined)
+          return Promise.reject(new IncidentMismatchError(`no open incident ${when} to close`))
+        byStart.set(start, { ...existing, endedAt: transition.at })
       }
-      if (!existing)
-        return Promise.reject(new IncidentMismatchError(`no incident ${when} to close`))
-      byStart.set(start, { ...existing, endedAt: transition.at })
+      alerts.set(alertKey(transition), { ...transition })
+      return Promise.resolve()
+    },
+
+    pendingAlerts() {
+      const found = [...alerts.values()].sort(
+        (a, b) => a.at - b.at || (a.endpointId < b.endpointId ? -1 : 1),
+      )
+      return Promise.resolve(found.map((alert) => ({ ...alert })))
+    },
+
+    clearAlert(transition) {
+      alerts.delete(alertKey(transition))
       return Promise.resolve()
     },
 
@@ -129,6 +144,8 @@ export function createMemoryStore(): Store {
 }
 
 const zero: Rollup = { total: 0, up: 0, latencySumMs: 0 }
+
+const alertKey = ({ at, endpointId }: Transition) => `${at}#${endpointId}`
 
 function inner<K, V>(outer: Map<string, Map<K, V>>, key: string): Map<K, V> {
   let map = outer.get(key)

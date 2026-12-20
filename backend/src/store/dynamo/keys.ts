@@ -9,9 +9,11 @@ import type { EpochSeconds } from '../../shared/index.ts'
 //   EP#<id>  I#<start unix>       incident, per-endpoint copy
 //   STATE    <id>                 checker state
 //   INC      <start unix>#<id>    incident, global copy
+//   ALERT    <unix>#<id>          alert not delivered yet (TTL 7d)
 
 export const STATE_PK = 'STATE'
 export const INCIDENT_PK = 'INC'
+export const ALERT_PK = 'ALERT'
 export const CHECK_PREFIX = 'C#'
 export const HOUR_PREFIX = 'H#'
 export const DAY_PREFIX = 'D#'
@@ -27,6 +29,7 @@ export const hourSK = (hourStart: EpochSeconds) => HOUR_PREFIX + unix10(hourStar
 export const daySK = (date: string) => DAY_PREFIX + date
 export const endpointIncidentSK = (start: EpochSeconds) => ENDPOINT_INCIDENT_PREFIX + unix10(start)
 export const incidentSK = (start: EpochSeconds, id: string) => `${unix10(start)}#${id}`
+export const alertSK = (at: EpochSeconds, id: string) => `${unix10(at)}#${id}`
 
 /** Parses "<prefix><10-digit unix>"; a malformed key gives 0. */
 export function unixFromSK(sk: string, prefix: string): EpochSeconds {

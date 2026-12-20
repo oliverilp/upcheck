@@ -157,6 +157,55 @@ export function storeSuite(newStore: () => Promise<Store> | Store): void {
       expect((await store.states()).get('a')?.status).toBe('up')
     })
 
+    it('keeps the alert of a saved transition until it is cleared', async () => {
+      const store = await newStore()
+      const down: Transition = {
+        endpointId: 'a',
+        from: 'up',
+        to: 'down',
+        at: BASE,
+        incidentStart: BASE,
+        reason: 'Connection refused',
+      }
+      const up: Transition = {
+        endpointId: 'a',
+        from: 'down',
+        to: 'up',
+        at: BASE + HOUR,
+        incidentStart: BASE,
+        reason: '',
+      }
+      await store.saveTransition(state('a', 'down', BASE), down)
+      await store.saveTransition(state('a', 'up', BASE + HOUR), up)
+      expect(await store.pendingAlerts()).toEqual([down, up])
+      await store.clearAlert(down)
+      await store.clearAlert(down) // already gone: fine
+      expect(await store.pendingAlerts()).toEqual([up])
+    })
+
+    it('closes an incident only once', async () => {
+      const store = await newStore()
+      await openIncident(store, 'a', BASE)
+      const closing = (end: EpochSeconds) =>
+        store.saveTransition(state('a', 'up', end), {
+          endpointId: 'a',
+          from: 'down',
+          to: 'up',
+          at: end,
+          incidentStart: BASE,
+          reason: '',
+        })
+      await closing(BASE + HOUR)
+      // An overlapping run saw the same recovery: it must not close the incident again.
+      await expect(closing(BASE + HOUR + MINUTE)).rejects.toBeInstanceOf(IncidentMismatchError)
+      const incidents = await store.incidents({ endpointId: 'a', limit: 10 })
+      expect(incidents.map((i) => i.endedAt)).toEqual([BASE + HOUR])
+      expect((await store.pendingAlerts()).map((a) => `${a.to}@${a.at - BASE}`)).toEqual([
+        'down@0',
+        `up@${HOUR}`,
+      ])
+    })
+
     it('lists incidents newest first', async () => {
       const store = await newStore()
       await openIncident(store, 'a', BASE)
@@ -183,6 +232,7 @@ export function storeSuite(newStore: () => Promise<Store> | Store): void {
       await expect(closing).rejects.toBeInstanceOf(IncidentMismatchError)
       expect((await store.states()).get('a')?.status).toBe('up')
       expect(await store.incidents({ limit: 10 })).toEqual([])
+      expect(await store.pendingAlerts()).toEqual([])
     })
 
     it('saves the state when the incident to open exists', async () => {
@@ -251,6 +301,7 @@ export function storeSuite(newStore: () => Promise<Store> | Store): void {
       expect(await store.dailyRollups('none', '2026-01-01', '2026-12-31')).toEqual([])
       expect(await store.incidents({ limit: 5 })).toEqual([])
       expect(await store.states()).toEqual(new Map())
+      expect(await store.pendingAlerts()).toEqual([])
     })
   })
 }

@@ -1,11 +1,12 @@
 // Storage: what the checker and the API need, as types made of functions, and two
-// implementations: DynamoDB (a single table) and in-memory
-// (for tests). store-suite.ts is the behaviour suite both must pass.
+// implementations: DynamoDB (a single table) and in-memory (for tests). store-suite.ts is
+// the behaviour suite both must pass.
 
 export { createDynamoStore, type DynamoStoreDeps } from './dynamo/dynamo-store.ts'
 export { createTable, deleteTable, READ_CAPACITY, WRITE_CAPACITY } from './dynamo/table.ts'
 export { createMemoryStore } from './memory/memory-store.ts'
 export {
+  ALERT_TTL,
   CHECK_TTL,
   HOURLY_TTL,
   IncidentMismatchError,

@@ -1,10 +1,19 @@
-import type { CheckResult, EndpointState, Incident, Rollup, Status } from '../../domain/index.ts'
-import { CHECK_TTL } from '../types.ts'
+import type {
+  CheckResult,
+  EndpointState,
+  Incident,
+  Rollup,
+  Status,
+  Transition,
+} from '../../domain/index.ts'
+import { ALERT_TTL, CHECK_TTL } from '../types.ts'
 
 import {
+  ALERT_PK,
   CHECK_PREFIX,
   INCIDENT_PK,
   STATE_PK,
+  alertSK,
   checkSK,
   endpointIncidentSK,
   endpointPK,
@@ -13,8 +22,8 @@ import {
   type Key,
 } from './keys.ts'
 
-// Item shapes. Times are Unix
-// seconds and latencies whole milliseconds; optional attributes are left out when empty.
+// Item shapes. Times are Unix seconds and latencies whole milliseconds; optional attributes
+// are left out when empty.
 
 export type CheckItem = Key & {
   ok: boolean
@@ -129,5 +138,40 @@ export function incidentFromItem(item: IncidentItem): Incident {
     startedAt: item.startedAt,
     ...(item.endedAt !== undefined && { endedAt: item.endedAt }),
     reason: item.reason,
+  }
+}
+
+export type AlertItem = Key & {
+  endpointId: string
+  from: string
+  to: string
+  at: number
+  incidentStart: number
+  reason?: string
+  ttl: number
+}
+
+export function alertItem(transition: Transition): AlertItem {
+  return {
+    PK: ALERT_PK,
+    SK: alertSK(transition.at, transition.endpointId),
+    endpointId: transition.endpointId,
+    from: transition.from,
+    to: transition.to,
+    at: transition.at,
+    incidentStart: transition.incidentStart,
+    ...(transition.reason !== '' && { reason: transition.reason }),
+    ttl: transition.at + ALERT_TTL,
+  }
+}
+
+export function alertFromItem(item: AlertItem): Transition {
+  return {
+    endpointId: item.endpointId,
+    from: item.from as Status,
+    to: item.to as Status,
+    at: item.at,
+    incidentStart: item.incidentStart,
+    reason: item.reason ?? '',
   }
 }
