@@ -26,6 +26,10 @@ pnpm install
 | `pnpm build`    | Type-checks, then builds to `dist/`. Mocks are never included.                                                                                                                        |
 | `pnpm preview`  | Serves `dist/` on <http://localhost:4173>, with the same `/api` proxy.                                                                                                                |
 
+If the API listens somewhere else (`UPCHECK_API_ADDR`), point the proxy at it with
+`VITE_API_PROXY_TARGET`, in the shell or in `.env.local`:
+`VITE_API_PROXY_TARGET=http://localhost:18080 pnpm dev`.
+
 ### Mock scenarios
 
 Under `pnpm dev:mock`, add `?mock=<scenario>` to any URL. The choice is kept for the browser tab
