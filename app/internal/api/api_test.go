@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambdaurl"
 
-	"github.com/oliverilp/upcheck/app/internal/config"
 	"github.com/oliverilp/upcheck/app/internal/contract"
 	"github.com/oliverilp/upcheck/app/internal/monitor"
 	"github.com/oliverilp/upcheck/app/internal/store"
@@ -25,18 +24,25 @@ import (
 // now is mid-hour, so the windows have a partial last bucket.
 var now = time.Date(2026, 12, 20, 10, 17, 30, 0, time.UTC)
 
-var cfg = config.Config{Endpoints: []config.Endpoint{
-	{ID: "a", Name: "A", Group: "G"},
-	{ID: "b", Name: "B", Group: "G"},
-}}
+// monitored are the endpoints the checker keeps a state for; the API knows only these.
+var monitored = []string{"a", "b"}
 
-func newServer(t *testing.T, b store.Bulk) http.Handler {
+// seeded returns a store holding b plus a state for every monitored endpoint.
+func seeded(t *testing.T, b store.Bulk) *memstore.Store {
 	t.Helper()
+	for _, id := range monitored {
+		b.States = append(b.States, monitor.NewState(id, now.Add(-time.Hour)))
+	}
 	st := memstore.New()
 	if err := st.Load(context.Background(), b); err != nil {
 		t.Fatal(err)
 	}
-	return New(cfg, st, func() time.Time { return now }, slog.New(slog.DiscardHandler))
+	return st
+}
+
+func newServer(t *testing.T, b store.Bulk) http.Handler {
+	t.Helper()
+	return New(seeded(t, b), func() time.Time { return now }, slog.New(slog.DiscardHandler))
 }
 
 func get(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder {
@@ -270,7 +276,7 @@ func (failingReader) HourlyRollups(context.Context, string, time.Time, time.Time
 
 func TestInternalErrorsHideDetails(t *testing.T) {
 	var logs strings.Builder
-	h := New(cfg, failingReader{memstore.New()}, func() time.Time { return now }, slog.New(slog.NewTextHandler(&logs, nil)))
+	h := New(failingReader{seeded(t, store.Bulk{})}, func() time.Time { return now }, slog.New(slog.NewTextHandler(&logs, nil)))
 	for _, target := range []string{"/api/incidents", "/api/history?ep=a&range=7d"} {
 		rec := get(t, h, target)
 		body := decode[contract.ApiErrorBody](t, rec)
@@ -280,6 +286,60 @@ func TestInternalErrorsHideDetails(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "secret detail") || !strings.Contains(logs.String(), "boom") {
 		t.Errorf("errors not logged: %s", logs.String())
+	}
+}
+
+// countingReader counts EndpointIDs calls and can fail them.
+type countingReader struct {
+	store.Reader
+	calls int
+	err   error
+}
+
+func (c *countingReader) EndpointIDs(ctx context.Context) ([]string, error) {
+	c.calls++
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.Reader.EndpointIDs(ctx)
+}
+
+func TestKnownEndpointsComeFromTheStoreAndAreCached(t *testing.T) {
+	st := seeded(t, store.Bulk{})
+	reader := &countingReader{Reader: st}
+	clock := now
+	h := New(reader, func() time.Time { return clock }, slog.New(slog.DiscardHandler))
+
+	if rec := get(t, h, "/api/history?ep=a&range=24h"); rec.Code != 200 {
+		t.Fatalf("known endpoint: %d %s", rec.Code, rec.Body)
+	}
+	// A new endpoint's first state: unknown until the cache expires.
+	if err := st.SaveState(context.Background(), monitor.NewState("c", now)); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(t, h, "/api/history?ep=c&range=24h"); rec.Code != 404 {
+		t.Fatalf("within the TTL: %d", rec.Code)
+	}
+	if reader.calls != 1 {
+		t.Errorf("EndpointIDs calls = %d, want 1 (cached)", reader.calls)
+	}
+	clock = clock.Add(EndpointCacheTTL)
+	if rec := get(t, h, "/api/history?ep=c&range=24h"); rec.Code != 200 {
+		t.Fatalf("after the TTL: %d %s", rec.Code, rec.Body)
+	}
+	if res := decode[contract.DailyResponse](t, get(t, h, "/api/daily?days=1")); len(res.Endpoints) != 3 || res.Endpoints[2].ID != "c" {
+		t.Errorf("daily endpoints = %+v", res.Endpoints)
+	}
+
+	// A failed refresh is a 500 and isn't cached.
+	clock = clock.Add(EndpointCacheTTL)
+	reader.err = errors.New("ProvisionedThroughputExceededException")
+	if rec := get(t, h, "/api/incidents?ep=a"); rec.Code != 500 {
+		t.Errorf("failed refresh: %d", rec.Code)
+	}
+	reader.err = nil
+	if rec := get(t, h, "/api/incidents?ep=a"); rec.Code != 200 {
+		t.Errorf("after recovery: %d %s", rec.Code, rec.Body)
 	}
 }
 

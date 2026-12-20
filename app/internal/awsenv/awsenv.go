@@ -12,9 +12,9 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
 
-	"github.com/oliverilp/upcheck/app"
-	"github.com/oliverilp/upcheck/app/internal/config"
+	"github.com/oliverilp/upcheck/app/internal/configsource"
 )
 
 // Environment variables read by the binaries.
@@ -24,6 +24,8 @@ const (
 	EnvStatusKey     = "UPCHECK_STATUS_KEY"
 	EnvStatusFile    = "UPCHECK_STATUS_FILE"
 	EnvSSMPrefix     = "UPCHECK_SSM_PREFIX"
+	EnvConfigParam   = "UPCHECK_CONFIG_PARAMETER"
+	EnvConfigFile    = "UPCHECK_CONFIG_FILE"
 	EnvDynamoDBURL   = "AWS_ENDPOINT_URL_DYNAMODB"
 	envLambdaRuntime = "AWS_LAMBDA_RUNTIME_API"
 )
@@ -48,13 +50,17 @@ func NewLogger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 }
 
-// LoadConfig parses the embedded config.yaml.
-func LoadConfig() (config.Config, error) {
-	b, err := app.ConfigYAML()
-	if err != nil {
-		return config.Config{}, err
+// DefaultConfigFile is the local config file, relative to app/ where `task` runs.
+const DefaultConfigFile = "config.yaml"
+
+// ConfigSource says where config.yaml comes from: the SSM parameter named by
+// UPCHECK_CONFIG_PARAMETER when it is set (always in Lambda), otherwise the file named by
+// UPCHECK_CONFIG_FILE (default config.yaml).
+func ConfigSource(awsCfg aws.Config) configsource.Source {
+	if name := os.Getenv(EnvConfigParam); name != "" {
+		return configsource.SSM{Client: ssm.NewFromConfig(awsCfg), Name: name}
 	}
-	return config.Parse(b)
+	return configsource.File{Path: Getenv(EnvConfigFile, DefaultConfigFile)}
 }
 
 // LoadAWS loads the default AWS configuration (environment, profile or Lambda role). The

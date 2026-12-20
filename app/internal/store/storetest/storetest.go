@@ -29,6 +29,7 @@ func Run(t *testing.T, newStore Factory) {
 		"Daily rollups are bounded":         testDailyRange,
 		"Endpoints are isolated":            testEndpointsIsolated,
 		"States round-trip":                 testStatesRoundTrip,
+		"EndpointIDs lists states in order": testEndpointIDs,
 		"A transition opens and closes":     testTransitionOpenClose,
 		"Incidents are newest first":        testIncidentOrder,
 		"Closing a missing incident":        testCloseMissingIncident,
@@ -174,6 +175,28 @@ func testStatesRoundTrip(t *testing.T, s store.Store) {
 	_ = s.SaveState(ctx, a)
 	if got := must(s.States(ctx))(t); got["a"].Streak != 4 {
 		t.Errorf("SaveState didn't overwrite: %+v", got["a"])
+	}
+}
+
+func testEndpointIDs(t *testing.T, s store.Store) {
+	ctx := context.Background()
+	if got := must(s.EndpointIDs(ctx))(t); got == nil || len(got) != 0 {
+		t.Errorf("EndpointIDs of an empty store = %#v, want empty", got)
+	}
+	for _, id := range []string{"web", "api", "docs"} {
+		if err := s.SaveState(ctx, state(id, monitor.StatusUp, Base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := must(s.EndpointIDs(ctx))(t); !reflect.DeepEqual(got, []string{"api", "docs", "web"}) {
+		t.Errorf("EndpointIDs = %v", got)
+	}
+	states := must(s.States(ctx))(t)
+	if err := s.Retire(ctx, states["docs"], Base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(s.EndpointIDs(ctx))(t); !reflect.DeepEqual(got, []string{"api", "web"}) {
+		t.Errorf("EndpointIDs after Retire = %v", got)
 	}
 }
 

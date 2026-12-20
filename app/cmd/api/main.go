@@ -1,4 +1,5 @@
-// Command api serves the read-only API (/api/history, /api/daily, /api/incidents).
+// Command api serves the read-only API (/api/history, /api/daily, /api/incidents). It needs
+// no configuration: the known endpoints are the ones the checker keeps a state for.
 //
 // In AWS Lambda it serves a function URL (InvokeMode RESPONSE_STREAM) through lambdaurl.
 // Locally it listens on UPCHECK_API_ADDR (default :8080, where Vite proxies /api) and
@@ -43,17 +44,13 @@ func run(log *slog.Logger) error {
 			return err
 		}
 	}
-	cfg, err := awsenv.LoadConfig()
-	if err != nil {
-		return err
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	awsCfg, err := awsenv.LoadAWS(ctx)
 	if err != nil {
 		return err
 	}
-	handler := api.New(cfg, dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()), time.Now, log)
+	handler := api.New(dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()), time.Now, log)
 
 	if lambda {
 		lambdaurl.Start(handler)

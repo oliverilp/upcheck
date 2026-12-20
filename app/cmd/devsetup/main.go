@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
 	"github.com/oliverilp/upcheck/app/internal/awsenv"
+	"github.com/oliverilp/upcheck/app/internal/configsource"
 	"github.com/oliverilp/upcheck/app/internal/devseed"
 	"github.com/oliverilp/upcheck/app/internal/store/dynamo"
 )
@@ -34,13 +35,12 @@ func run(reset, seed bool) error {
 	if err := awsenv.RequireLocalDynamoDB(false); err != nil {
 		return err
 	}
-	cfg, err := awsenv.LoadConfig()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cfg, err := configsource.File{Path: awsenv.Getenv(awsenv.EnvConfigFile, awsenv.DefaultConfigFile)}.Load(ctx)
 	if err != nil {
 		return err
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
 	awsCfg, err := awsenv.LoadAWS(ctx)
 	if err != nil {
 		return err

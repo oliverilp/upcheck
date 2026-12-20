@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -24,6 +25,10 @@ const (
 	DefaultFailureThreshold  = 2
 	DefaultRecoveryThreshold = 1
 	MaxThreshold             = 10
+	DefaultSiteTitle         = "upcheck"
+	DefaultSiteDescription   = "Live status and uptime of monitored services."
+	MaxSiteTitle             = 60
+	MaxSiteDescription       = 300
 )
 
 // Notifier names accepted in alerting.notifiers.
@@ -39,10 +44,18 @@ type Config struct {
 	Endpoints []Endpoint
 }
 
-// Site describes the public status page.
+// Site describes the public status page. Title, Description and LogoURL are published in
+// status.json, so one web build serves every deployment.
 type Site struct {
 	// URL of the status page without a trailing slash, or "" when not set.
 	URL string
+	// Title is shown in the header, the footer and the browser tab.
+	Title string
+	// Description is the page's meta description.
+	Description string
+	// LogoURL replaces the default mark in the header: an http(s) URL or a path such as
+	// /logo.svg. "" when not set.
+	LogoURL string
 }
 
 // Alerting holds the flap-protection thresholds and the enabled notifiers.
@@ -111,7 +124,10 @@ type rawConfig struct {
 }
 
 type rawSite struct {
-	URL string `yaml:"url"`
+	URL         string  `yaml:"url"`
+	Title       *string `yaml:"title"`
+	Description *string `yaml:"description"`
+	LogoURL     string  `yaml:"logoUrl"`
 }
 
 type rawAlerting struct {
@@ -145,6 +161,7 @@ func Parse(data []byte) (Config, error) {
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
 	cfg := Config{
+		Site: Site{Title: DefaultSiteTitle, Description: DefaultSiteDescription},
 		Alerting: Alerting{
 			FailureThreshold:  DefaultFailureThreshold,
 			RecoveryThreshold: DefaultRecoveryThreshold,
@@ -157,6 +174,24 @@ func Parse(data []byte) (Config, error) {
 			fail("site.url: %v", err)
 		}
 		cfg.Site.URL = strings.TrimRight(raw.Site.URL, "/")
+	}
+	if p := raw.Site.Title; p != nil {
+		cfg.Site.Title = strings.TrimSpace(*p)
+	}
+	if n := utf8.RuneCountInString(cfg.Site.Title); n == 0 || n > MaxSiteTitle {
+		fail("site.title: must be 1 to %d characters, got %d", MaxSiteTitle, n)
+	}
+	if p := raw.Site.Description; p != nil {
+		cfg.Site.Description = strings.TrimSpace(*p)
+	}
+	if n := utf8.RuneCountInString(cfg.Site.Description); n > MaxSiteDescription {
+		fail("site.description: must be at most %d characters, got %d", MaxSiteDescription, n)
+	}
+	if raw.Site.LogoURL != "" {
+		if err := checkLogoURL(raw.Site.LogoURL); err != nil {
+			fail("site.logoUrl: %v", err)
+		}
+		cfg.Site.LogoURL = raw.Site.LogoURL
 	}
 
 	if p := raw.Alerting.FailureThreshold; p != nil {
@@ -300,6 +335,21 @@ func parseHTTPURL(s string) (*url.URL, error) {
 		return nil, fmt.Errorf("must be an absolute http(s) URL, got %q", s)
 	}
 	return u, nil
+}
+
+// checkLogoURL accepts an absolute http(s) URL or an absolute path on the status page's own
+// origin, such as /logo.svg. Protocol-relative URLs ("//host") are rejected.
+func checkLogoURL(s string) error {
+	if strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") {
+		if _, err := url.Parse(s); err != nil {
+			return fmt.Errorf("%q is not a valid path", s)
+		}
+		return nil
+	}
+	if _, err := parseHTTPURL(s); err != nil {
+		return fmt.Errorf("must be an absolute http(s) URL or a path starting with /, got %q", s)
+	}
+	return nil
 }
 
 func displayID(id string) string {

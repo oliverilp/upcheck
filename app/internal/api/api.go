@@ -10,12 +10,13 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/oliverilp/upcheck/app/internal/config"
 	"github.com/oliverilp/upcheck/app/internal/contract"
 	"github.com/oliverilp/upcheck/app/internal/monitor"
 	"github.com/oliverilp/upcheck/app/internal/series"
@@ -48,16 +49,24 @@ const (
 	MaxLimit     = 100
 )
 
+// EndpointCacheTTL is how long the list of known endpoint ids is reused. The checker adds and
+// retires endpoints once a minute; CloudFront caches responses for at least as long.
+const EndpointCacheTTL = 30 * time.Second
+
 type server struct {
-	cfg   config.Config
 	store store.Reader
 	now   func() time.Time
 	log   *slog.Logger
+
+	mu        sync.Mutex
+	ids       []string
+	idsLoaded time.Time
 }
 
-// New returns the API handler.
-func New(cfg config.Config, st store.Reader, now func() time.Time, log *slog.Logger) http.Handler {
-	s := &server{cfg: cfg, store: st, now: now, log: log}
+// New returns the API handler. It needs no configuration: the known endpoints are the ones
+// the checker keeps a state for (store.Reader.EndpointIDs).
+func New(st store.Reader, now func() time.Time, log *slog.Logger) http.Handler {
+	s := &server{store: st, now: now, log: log}
 	mux := http.NewServeMux()
 	for path, h := range map[string]http.HandlerFunc{
 		"/api/history":   s.history,
@@ -143,16 +152,21 @@ func (s *server) daily(w http.ResponseWriter, r *http.Request) {
 	today := contract.Time(s.now()).Truncate(24 * time.Hour)
 	first := today.AddDate(0, 0, -(days - 1))
 
-	out := contract.DailyResponse{Endpoints: make([]contract.DailyEndpoint, len(s.cfg.Endpoints))}
+	ids, err := s.endpointIDs(r)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out := contract.DailyResponse{Endpoints: make([]contract.DailyEndpoint, len(ids))}
 	g, ctx := errgroup.WithContext(r.Context())
 	g.SetLimit(8)
-	for i, ep := range s.cfg.Endpoints {
+	for i, id := range ids {
 		g.Go(func() error {
-			rollups, err := s.store.DailyRollups(ctx, ep.ID, monitor.DayOf(first), monitor.DayOf(today))
+			rollups, err := s.store.DailyRollups(ctx, id, monitor.DayOf(first), monitor.DayOf(today))
 			if err != nil {
-				return fmt.Errorf("daily rollups of %s: %w", ep.ID, err)
+				return fmt.Errorf("daily rollups of %s: %w", id, err)
 			}
-			out.Endpoints[i] = contract.DailyEndpoint{ID: ep.ID, Days: fillDays(first, days, rollups)}
+			out.Endpoints[i] = contract.DailyEndpoint{ID: id, Days: fillDays(first, days, rollups)}
 			return nil
 		})
 	}
@@ -214,9 +228,31 @@ func (s *server) incidents(w http.ResponseWriter, r *http.Request) {
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-// known writes a 404 and returns false when ep isn't a configured endpoint.
+// endpointIDs returns the monitored endpoint ids, sorted, from a cache refreshed every
+// EndpointCacheTTL. A failed refresh isn't cached.
+func (s *server) endpointIDs(r *http.Request) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ids != nil && s.now().Sub(s.idsLoaded) < EndpointCacheTTL {
+		return s.ids, nil
+	}
+	ids, err := s.store.EndpointIDs(r.Context())
+	if err != nil {
+		return nil, fmt.Errorf("list endpoints: %w", err)
+	}
+	s.ids, s.idsLoaded = ids, s.now()
+	return ids, nil
+}
+
+// known writes an error and returns false when ep isn't a monitored endpoint (404) or the
+// list can't be read (500).
 func (s *server) known(w http.ResponseWriter, r *http.Request, ep string) bool {
-	if _, ok := s.cfg.Endpoint(ep); ok {
+	ids, err := s.endpointIDs(r)
+	if err != nil {
+		s.internal(w, r, err)
+		return false
+	}
+	if _, found := slices.BinarySearch(ids, ep); found {
 		return true
 	}
 	msg := "unknown endpoint"

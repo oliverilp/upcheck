@@ -73,6 +73,25 @@ func (s *Store) States(ctx context.Context) (map[string]monitor.State, error) {
 	return out, nil
 }
 
+// EndpointIDs implements store.Reader: a keys-only Query PK = "STATE", in SK (id) order.
+func (s *Store) EndpointIDs(ctx context.Context) ([]string, error) {
+	items, err := s.queryAll(ctx, &dynamodb.QueryInput{
+		KeyConditionExpression:    aws.String("PK = :pk"),
+		ExpressionAttributeValues: av{":pk": str(statePK)},
+		ProjectionExpression:      aws.String(attrSK),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("query endpoint ids: %w", err)
+	}
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		if sk, ok := item[attrSK].(*types.AttributeValueMemberS); ok {
+			ids = append(ids, sk.Value)
+		}
+	}
+	return ids, nil
+}
+
 // RecordCheck implements store.CheckerStore: PutItem C#, then ADD to H# (returning the new
 // totals) and D#. Three writes, 3 WCU.
 func (s *Store) RecordCheck(ctx context.Context, r monitor.CheckResult) (monitor.Rollup, error) {

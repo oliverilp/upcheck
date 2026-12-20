@@ -47,6 +47,18 @@ func (s *Store) States(context.Context) (map[string]monitor.State, error) {
 	return out, nil
 }
 
+// EndpointIDs implements store.Reader.
+func (s *Store) EndpointIDs(context.Context) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]string, 0, len(s.states))
+	for id := range s.states {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
 // RecordCheck implements store.CheckerStore.
 func (s *Store) RecordCheck(_ context.Context, r monitor.CheckResult) (monitor.Rollup, error) {
 	s.mu.Lock()

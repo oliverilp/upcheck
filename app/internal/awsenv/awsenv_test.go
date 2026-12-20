@@ -3,6 +3,10 @@ package awsenv
 import (
 	"errors"
 	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+
+	"github.com/oliverilp/upcheck/app/internal/configsource"
 )
 
 func TestIsLambda(t *testing.T) {
@@ -47,5 +51,21 @@ func TestGetenvAndTable(t *testing.T) {
 	t.Setenv(EnvTable, "other")
 	if TableName() != "other" {
 		t.Errorf("table = %q", TableName())
+	}
+}
+
+func TestConfigSource(t *testing.T) {
+	t.Setenv(EnvConfigParam, "")
+	t.Setenv(EnvConfigFile, "")
+	if got, ok := ConfigSource(aws.Config{}).(configsource.File); !ok || got.Path != DefaultConfigFile {
+		t.Errorf("default source = %#v", ConfigSource(aws.Config{}))
+	}
+	t.Setenv(EnvConfigFile, "/tmp/upcheck.yaml")
+	if got, ok := ConfigSource(aws.Config{}).(configsource.File); !ok || got.Path != "/tmp/upcheck.yaml" {
+		t.Errorf("file source = %#v", ConfigSource(aws.Config{}))
+	}
+	t.Setenv(EnvConfigParam, "/upcheck/config")
+	if got, ok := ConfigSource(aws.Config{}).(configsource.SSM); !ok || got.Name != "/upcheck/config" {
+		t.Errorf("SSM source = %#v", ConfigSource(aws.Config{}))
 	}
 }

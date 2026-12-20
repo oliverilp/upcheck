@@ -2,21 +2,20 @@ package config
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/oliverilp/upcheck/app"
 )
 
 func TestParseAppliesDefaults(t *testing.T) {
 	cfg, err := Parse([]byte(`
 endpoints:
-  - id: immich
-    name: Immich
-    group: Media
-    url: https://photos.example.com/
+  - id: website
+    name: Website
+    group: Public
+    url: https://www.example.com/
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +33,11 @@ endpoints:
 	if got := ep.ExpectedStatus.String(); got != "200-399" {
 		t.Errorf("expectedStatus = %s, want 200-399", got)
 	}
-	if got, ok := cfg.Endpoint("immich"); !ok || got.Name != "Immich" {
-		t.Errorf("Endpoint(immich) = %+v, %v", got, ok)
+	if got, ok := cfg.Endpoint("website"); !ok || got.Name != "Website" {
+		t.Errorf("Endpoint(website) = %+v, %v", got, ok)
+	}
+	if cfg.Site.Title != DefaultSiteTitle || cfg.Site.Description != DefaultSiteDescription || cfg.Site.LogoURL != "" {
+		t.Errorf("site defaults wrong: %+v", cfg.Site)
 	}
 	if _, ok := cfg.Endpoint("nope"); ok {
 		t.Error("Endpoint(nope) found something")
@@ -46,15 +48,18 @@ func TestParseReadsEveryField(t *testing.T) {
 	cfg, err := Parse([]byte(`
 site:
   url: https://status.example.com/
+  title: "  Example Status  "
+  description: Uptime of Example's public services.
+  logoUrl: /logo.svg
 alerting:
   failureThreshold: 3
   recoveryThreshold: 2
   notifiers: [telegram, discord]
 endpoints:
-  - id: jellyfin
-    name: Jellyfin
-    group: Media
-    url: http://jellyfin.example.com/health
+  - id: api
+    name: API
+    group: Public
+    url: http://api.example.com/health
     method: head
     expectedStatus: [200, "204", "300-308"]
     timeout: 2500ms
@@ -64,6 +69,9 @@ endpoints:
 	}
 	if cfg.Site.URL != "https://status.example.com" {
 		t.Errorf("site.url = %q (trailing slash should be trimmed)", cfg.Site.URL)
+	}
+	if cfg.Site.Title != "Example Status" || cfg.Site.Description != "Uptime of Example's public services." || cfg.Site.LogoURL != "/logo.svg" {
+		t.Errorf("site = %+v", cfg.Site)
 	}
 	if cfg.Alerting.FailureThreshold != 3 || cfg.Alerting.RecoveryThreshold != 2 {
 		t.Errorf("thresholds = %+v", cfg.Alerting)
@@ -89,6 +97,8 @@ func TestParseReportsEveryProblemAtOnce(t *testing.T) {
 	_, err := Parse([]byte(`
 site:
   url: status.example.com
+  title: ""
+  logoUrl: //cdn.example.com/logo.svg
 alerting:
   failureThreshold: 0
   recoveryThreshold: 11
@@ -118,6 +128,8 @@ endpoints:
 	}
 	for _, want := range []string{
 		"site.url: must be an absolute http(s) URL",
+		"site.title: must be 1 to 60 characters, got 0",
+		"site.logoUrl: must be an absolute http(s) URL or a path starting with /",
 		"alerting.failureThreshold: must be between 1 and 10, got 0",
 		"alerting.recoveryThreshold: must be between 1 and 10, got 11",
 		`alerting.notifiers[0]: unknown notifier "slack"`,
@@ -190,8 +202,35 @@ func TestParseRejectsMalformedYAML(t *testing.T) {
 	}
 }
 
+func TestSiteLimits(t *testing.T) {
+	doc := func(site string) []byte {
+		return []byte(site + "\nendpoints: [{id: a, name: A, group: G, url: 'https://example.com'}]\n")
+	}
+	tests := []struct {
+		site string
+		want string // "" means valid
+	}{
+		{"site: {title: " + strings.Repeat("x", MaxSiteTitle) + "}", ""},
+		{"site: {title: " + strings.Repeat("x", MaxSiteTitle+1) + "}", "site.title: must be 1 to 60 characters"},
+		{"site: {description: " + strings.Repeat("x", MaxSiteDescription+1) + "}", "site.description: must be at most 300 characters"},
+		{"site: {description: ''}", ""},
+		{"site: {logoUrl: 'https://cdn.example.com/logo.png'}", ""},
+		{"site: {logoUrl: 'logo.png'}", "site.logoUrl:"},
+		{"site: {logoUrl: 'javascript:alert(1)'}", "site.logoUrl:"},
+	}
+	for _, tt := range tests {
+		_, err := Parse(doc(tt.site))
+		switch {
+		case tt.want == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", tt.site, err)
+		case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+			t.Errorf("%s: error %v, want %q", tt.site, err, tt.want)
+		}
+	}
+}
+
 func TestExampleConfigIsValid(t *testing.T) {
-	b, err := app.ExampleConfigYAML()
+	b, err := os.ReadFile("../../config.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

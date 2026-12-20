@@ -13,12 +13,12 @@ var t0 = time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 
 func TestKeys(t *testing.T) {
 	tests := map[string]string{
-		endpointPK("immich"):      "EP#immich",
+		endpointPK("website"):     "EP#website",
 		checkSK(t0):               "C#1797760800",
 		hourSK(t0):                "H#1797760800",
 		daySK("2026-12-20"):       "D#2026-12-20",
 		epIncidentSK(t0):          "I#1797760800",
-		incidentSK(t0, "immich"):  "1797760800#immich",
+		incidentSK(t0, "website"): "1797760800#website",
 		checkSK(time.Unix(42, 0)): "C#0000000042", // fixed width even for tiny values
 	}
 	for got, want := range tests {

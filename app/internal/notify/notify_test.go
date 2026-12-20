@@ -22,24 +22,24 @@ import (
 
 var (
 	start = time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
-	ep    = config.Endpoint{ID: "immich", Name: "Immich", Group: "Home", URL: "https://secret-host.example.net/health"}
+	ep    = config.Endpoint{ID: "website", Name: "Website", Group: "Public", URL: "https://secret-host.example.net/health"}
 	down  = Alert{
 		Endpoint:   ep,
-		Transition: monitor.Transition{EndpointID: "immich", From: monitor.StatusUp, To: monitor.StatusDown, At: start, IncidentStart: start, Reason: "HTTP 502 Bad Gateway"},
-		PageURL:    "https://status.example.com/endpoints/immich",
+		Transition: monitor.Transition{EndpointID: "website", From: monitor.StatusUp, To: monitor.StatusDown, At: start, IncidentStart: start, Reason: "HTTP 502 Bad Gateway"},
+		PageURL:    "https://status.example.com/endpoints/website",
 	}
 	up = Alert{
 		Endpoint:   ep,
-		Transition: monitor.Transition{EndpointID: "immich", From: monitor.StatusDown, To: monitor.StatusUp, At: start.Add(65 * time.Minute), IncidentStart: start},
+		Transition: monitor.Transition{EndpointID: "website", From: monitor.StatusDown, To: monitor.StatusUp, At: start.Add(65 * time.Minute), IncidentStart: start},
 	}
 )
 
 func TestText(t *testing.T) {
-	want := "🔴 Immich is down\nReason: HTTP 502 Bad Gateway\nSince: 2026-12-20 09:30:00 UTC\nhttps://status.example.com/endpoints/immich"
+	want := "🔴 Website is down\nReason: HTTP 502 Bad Gateway\nSince: 2026-12-20 09:30:00 UTC\nhttps://status.example.com/endpoints/website"
 	if got := down.Text(); got != want {
 		t.Errorf("down text =\n%s\nwant\n%s", got, want)
 	}
-	want = "🟢 Immich is back up\nDown for 1h 5m (since 2026-12-20 09:30 UTC)"
+	want = "🟢 Website is back up\nDown for 1h 5m (since 2026-12-20 09:30 UTC)"
 	if got := up.Text(); got != want {
 		t.Errorf("up text =\n%s\nwant\n%s", got, want)
 	}
@@ -210,7 +210,7 @@ func TestLog(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
 		t.Fatal(err)
 	}
-	if line["msg"] != "alert" || line["endpointId"] != "immich" || line["to"] != "down" || line["text"] != down.Text() {
+	if line["msg"] != "alert" || line["endpointId"] != "website" || line["to"] != "down" || line["text"] != down.Text() {
 		t.Errorf("log line = %v", line)
 	}
 }

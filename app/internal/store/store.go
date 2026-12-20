@@ -55,6 +55,9 @@ type CheckerStore interface {
 
 // Reader is what the API needs. Results are oldest first unless noted.
 type Reader interface {
+	// EndpointIDs returns the ids of the endpoints the checker currently monitors (those
+	// with a saved state), sorted. The API needs no configuration of its own.
+	EndpointIDs(ctx context.Context) ([]string, error)
 	// Checks returns the raw checks of ep made in [from, to].
 	Checks(ctx context.Context, ep string, from, to time.Time) ([]monitor.CheckResult, error)
 	// HourlyRollups returns the hourly rollups of ep whose start is in [from, to].

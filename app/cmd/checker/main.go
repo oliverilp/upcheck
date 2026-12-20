@@ -1,11 +1,15 @@
 // Command checker probes the configured endpoints, stores the results and publishes
 // status.json.
 //
-// In AWS Lambda (EventBridge, every minute) each invocation is one run: status.json goes
-// to S3 and notifier secrets come from SSM Parameter Store. Locally it runs in a loop,
-// writes status.json to a file for Vite, logs alerts instead of sending them unless
-// --notify=config, and refuses to run unless AWS_ENDPOINT_URL_DYNAMODB points at a local
-// DynamoDB (override with --allow-remote-aws).
+// The configuration is read at the start of every run: from the SSM parameter named by
+// UPCHECK_CONFIG_PARAMETER (Lambda), or from UPCHECK_CONFIG_FILE (default config.yaml)
+// locally. Edits apply on the next run without a rebuild or a restart.
+//
+// In AWS Lambda (EventBridge Scheduler, every minute) each invocation is one run:
+// status.json goes to S3 and notifier secrets come from SSM Parameter Store. Locally it runs
+// in a loop, writes status.json to a file for Vite, logs alerts instead of sending them
+// unless --notify=config, and refuses to run unless AWS_ENDPOINT_URL_DYNAMODB points at a
+// local DynamoDB (override with --allow-remote-aws).
 package main
 
 import (
@@ -26,6 +30,7 @@ import (
 
 	"github.com/oliverilp/upcheck/app/internal/awsenv"
 	"github.com/oliverilp/upcheck/app/internal/checker"
+	"github.com/oliverilp/upcheck/app/internal/configsource"
 	"github.com/oliverilp/upcheck/app/internal/monitor"
 	"github.com/oliverilp/upcheck/app/internal/notify"
 	"github.com/oliverilp/upcheck/app/internal/probe"
@@ -34,8 +39,13 @@ import (
 	"github.com/oliverilp/upcheck/app/internal/store/dynamo"
 )
 
-// runTimeout bounds one run. Probes take at most 15 s; the rest is writes and alerts.
-const runTimeout = 50 * time.Second
+// localRunTimeout bounds one local run. Probes take at most 15 s; the rest is writes and
+// alerts. In Lambda a run ends lambdaMargin before the function's own timeout instead, so a
+// run that overruns still logs why.
+const (
+	localRunTimeout = 50 * time.Second
+	lambdaMargin    = 2 * time.Second
+)
 
 func main() {
 	log := awsenv.NewLogger()
@@ -53,51 +63,58 @@ func main() {
 
 func runLambda(log *slog.Logger) error {
 	ctx := context.Background()
-	cfg, err := awsenv.LoadConfig()
-	if err != nil {
-		return err
-	}
-	awsCfg, err := awsenv.LoadAWS(ctx)
-	if err != nil {
-		return err
+	if os.Getenv(awsenv.EnvConfigParam) == "" && os.Getenv(awsenv.EnvConfigFile) == "" {
+		return fmt.Errorf("%s is not set", awsenv.EnvConfigParam)
 	}
 	bucket := os.Getenv(awsenv.EnvBucket)
 	if bucket == "" {
 		return fmt.Errorf("%s is not set", awsenv.EnvBucket)
 	}
-
-	// Secrets are read once per cold start. If that fails the checks still run and every
-	// invocation reports the error, so a broken alert setup can't go unnoticed.
-	keys := secrets.KeysFor(cfg.Alerting.Notifiers)
-	var notifier notify.Multi
-	sec, setupErr := secrets.LoadSSM(ctx, ssm.NewFromConfig(awsCfg), awsenv.Getenv(awsenv.EnvSSMPrefix, "/upcheck/"), keys...)
-	if setupErr == nil {
-		notifier, setupErr = notify.FromConfig(cfg.Alerting.Notifiers, sec, notify.NewHTTPClient())
-	}
-	if setupErr != nil {
-		setupErr = fmt.Errorf("notifier setup: %w", setupErr)
-		log.Error("notifier setup failed", slog.String("error", setupErr.Error()))
+	awsCfg, err := awsenv.LoadAWS(ctx)
+	if err != nil {
+		return err
 	}
 
-	c := &checker.Checker{
-		Config:    cfg,
-		Store:     dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()),
-		Prober:    probe.NewHTTP(),
-		Publisher: publish.S3{Client: s3.NewFromConfig(awsCfg), Bucket: bucket, Key: awsenv.Getenv(awsenv.EnvStatusKey, "status.json")},
-		Notifier:  notifier,
-		Now:       time.Now,
-		Log:       log,
+	ssmClient := ssm.NewFromConfig(awsCfg)
+	prefix := awsenv.Getenv(awsenv.EnvSSMPrefix, "/upcheck/")
+	r := &runner{
+		configs: &configsource.Reloader{Source: awsenv.ConfigSource(awsCfg)},
+		checker: &checker.Checker{
+			Store:     dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()),
+			Prober:    probe.NewHTTP(),
+			Publisher: publish.S3{Client: s3.NewFromConfig(awsCfg), Bucket: bucket, Key: awsenv.Getenv(awsenv.EnvStatusKey, "status.json")},
+			Now:       time.Now,
+			Log:       log,
+		},
+		// Secrets are read when the enabled notifiers change (so once per cold start), and
+		// again on every run while that fails, so a broken alert setup can't go unnoticed.
+		notifierFor: func(ctx context.Context, names []string) (notify.Notifier, error) {
+			sec, err := secrets.LoadSSM(ctx, ssmClient, prefix, secrets.KeysFor(names)...)
+			if err != nil {
+				return nil, err
+			}
+			return notify.FromConfig(names, sec, notify.NewHTTPClient())
+		},
+		log: log,
 	}
 	lambda.Start(func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(ctx, runTimeout)
+		ctx, cancel := withLambdaDeadline(ctx)
 		defer cancel()
-		_, err := c.Run(ctx)
-		if err = errors.Join(setupErr, err); err != nil {
+		_, err := r.run(ctx)
+		if err != nil {
 			log.ErrorContext(ctx, "run failed", slog.String("error", err.Error()))
 		}
 		return err
 	})
 	return nil
+}
+
+// withLambdaDeadline ends the run lambdaMargin before the invocation's deadline.
+func withLambdaDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	if deadline, ok := ctx.Deadline(); ok {
+		return context.WithDeadline(ctx, deadline.Add(-lambdaMargin))
+	}
+	return context.WithTimeout(ctx, localRunTimeout)
 }
 
 func runLocal(log *slog.Logger) error {
@@ -113,20 +130,20 @@ func runLocal(log *slog.Logger) error {
 	if err := awsenv.RequireLocalDynamoDB(*allowRemote); err != nil {
 		return err
 	}
-	cfg, err := awsenv.LoadConfig()
-	if err != nil {
-		return err
-	}
 
-	var notifier notify.Notifier = notify.Log{Logger: log}
+	logNotifier := notify.Log{Logger: log}
+	var notifierFor func(context.Context, []string) (notify.Notifier, error)
 	switch *notifyMode {
 	case "log":
+		notifierFor = func(context.Context, []string) (notify.Notifier, error) { return logNotifier, nil }
 	case "config":
-		configured, err := notify.FromConfig(cfg.Alerting.Notifiers, secrets.Env{}, notify.NewHTTPClient())
-		if err != nil {
-			return err
+		notifierFor = func(_ context.Context, names []string) (notify.Notifier, error) {
+			configured, err := notify.FromConfig(names, secrets.Env{}, notify.NewHTTPClient())
+			if err != nil {
+				return nil, err
+			}
+			return append(notify.Multi{logNotifier}, configured...), nil
 		}
-		notifier = append(notify.Multi{notifier}, configured...)
 	default:
 		return fmt.Errorf(`--notify must be "log" or "config", not %q`, *notifyMode)
 	}
@@ -137,23 +154,32 @@ func runLocal(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	configs := &configsource.Reloader{Source: awsenv.ConfigSource(awsCfg)}
+	cfg, ok, err := configs.Load(ctx)
+	if !ok {
+		return err // fail fast on a missing or invalid config at startup
+	}
+
 	statusFile := awsenv.Getenv(awsenv.EnvStatusFile, "../web/public/status.json")
-	c := &checker.Checker{
-		Config:    cfg,
-		Store:     dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()),
-		Prober:    probe.NewHTTP(),
-		Publisher: publish.File{Path: statusFile},
-		Notifier:  notifier,
-		Now:       time.Now,
-		Log:       log,
+	r := &runner{
+		configs: configs,
+		checker: &checker.Checker{
+			Store:     dynamo.New(dynamodb.NewFromConfig(awsCfg), awsenv.TableName()),
+			Prober:    probe.NewHTTP(),
+			Publisher: publish.File{Path: statusFile},
+			Now:       time.Now,
+			Log:       log,
+		},
+		notifierFor: notifierFor,
+		log:         log,
 	}
 
 	runOnce := func() error {
 		// A run in progress finishes even after Ctrl+C; a second Ctrl+C kills the process.
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runTimeout)
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), localRunTimeout)
 		defer cancel()
 		begin := time.Now()
-		report, err := c.Run(rctx)
+		report, err := r.run(rctx)
 		down := 0
 		for _, e := range report.Snapshot.Endpoints {
 			if e.Status == monitor.StatusDown.Contract() {
