@@ -6,12 +6,12 @@ import type { ApiDeps } from '../deps.ts'
 import { CACHE, unknownEndpoint, validQuery } from '../http.ts'
 
 /** `GET /api/incidents?limit=1..100&ep=<optional id>`: the latest incidents, newest first. */
-export function incidentsRoutes({ config, store }: ApiDeps) {
+export function incidentsRoutes({ endpointIds, store }: ApiDeps) {
   return new Hono().get('/api/incidents', validQuery(incidentsQuerySchema), async (c) => {
     const { limit, ep } = c.req.valid('query')
     if (ep !== undefined) {
       // Present, even empty, it must be a known endpoint.
-      const unknown = unknownEndpoint(c, config, ep)
+      const unknown = unknownEndpoint(c, endpointIds, ep)
       if (unknown) return unknown
     }
     const incidents = await store.incidents({ endpointId: ep, limit }, c.req.raw.signal)

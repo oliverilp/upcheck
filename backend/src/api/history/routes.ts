@@ -8,10 +8,10 @@ import { CACHE, unknownEndpoint, validQuery } from '../http.ts'
 import { bucketsOfChecks, downsample, SERIES_SPECS, seriesFrom, type Bucket } from './series.ts'
 
 /** `GET /api/history?ep=<id>&range=24h|7d|30d|1y`: one endpoint's uptime and latency chart. */
-export function historyRoutes({ config, store, clock }: ApiDeps) {
+export function historyRoutes({ endpointIds, store, clock }: ApiDeps) {
   return new Hono().get('/api/history', validQuery(historyQuerySchema), async (c) => {
     const { ep, range } = c.req.valid('query')
-    const unknown = unknownEndpoint(c, config, ep)
+    const unknown = unknownEndpoint(c, endpointIds, ep)
     if (unknown) return unknown
 
     const spec = SERIES_SPECS[range]

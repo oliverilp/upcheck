@@ -10,13 +10,13 @@ import { describe, expect, it } from 'vitest'
 import type { CheckResult, Incident } from '../domain/index.ts'
 import { DAY, HOUR, MINUTE, startOfHour, toRfc3339, utcDate } from '../shared/index.ts'
 import { createMemoryStore, type Bulk, type StoreReader, type TimedRollup } from '../store/index.ts'
-import { createRecordingLogger, testConfig } from '../testing/index.ts'
+import { createRecordingLogger } from '../testing/index.ts'
 
 import { CACHE, createApi } from './index.ts'
 
 /** Mid-hour, so the windows have a partial last bucket. */
 const now = Date.UTC(2026, 11, 20, 10, 17, 30) / 1000
-const config = testConfig(['a', 'b'])
+const endpointIds = ['a', 'b']
 const emptyBulk: Bulk = {
   checks: [],
   hourly: new Map(),
@@ -30,7 +30,7 @@ async function api(bulk: Partial<Bulk> = {}, store?: StoreReader) {
   await memory.load({ ...emptyBulk, ...bulk })
   const logger = createRecordingLogger()
   const app = createApi({
-    config,
+    endpointIds,
     store: store ?? memory,
     clock: () => new Date(now * 1000),
     logger,

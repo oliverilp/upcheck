@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { parseArgs } from 'node:util'
 
 import { serve } from '@hono/node-server'
-import config from 'virtual:upcheck-config'
+import endpointIds from 'virtual:upcheck-endpoint-ids'
 
 import { createApi } from '../api/index.ts'
 import {
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   requireLocalDynamoDB(env, values['allow-remote-aws'])
 
   const app = createApi({
-    config,
+    endpointIds,
     store: createDynamoStore({
       client: createDynamoClient(),
       table: envOr(env, ENV.table, DEFAULTS.table),

@@ -12,7 +12,7 @@ describe('readConfigFile', () => {
     const read = readConfigFile(join(dir, 'config.yaml'))
     await expect(read).rejects.toThrow('config.yaml')
     await expect(read).rejects.toThrow('config.example.yaml')
-    await expect(read).rejects.toThrow('task be:setup')
+    await expect(read).rejects.toThrow('task setup')
   })
 
   it('returns the file', async () => {

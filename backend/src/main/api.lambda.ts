@@ -2,14 +2,14 @@
 // built once per cold start; see ARCHITECTURE.md.
 
 import { handle } from '@hono/aws-lambda'
-import config from 'virtual:upcheck-config'
+import endpointIds from 'virtual:upcheck-endpoint-ids'
 
 import { createApi } from '../api/index.ts'
 import { createDynamoClient, createLogger, DEFAULTS, ENV, envOr } from '../aws/index.ts'
 import { createDynamoStore } from '../store/index.ts'
 
 const app = createApi({
-  config,
+  endpointIds,
   store: createDynamoStore({
     client: createDynamoClient(),
     table: envOr(process.env, ENV.table, DEFAULTS.table),

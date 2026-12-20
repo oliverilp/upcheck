@@ -4,7 +4,7 @@ import type { Context } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type * as z from 'zod/mini'
 
-import { ENDPOINT_ID_PATTERN, findEndpoint, type Config } from '../config/index.ts'
+import { ENDPOINT_ID_PATTERN } from '../config/index.ts'
 
 // What every route shares: the error body and query validation.
 
@@ -45,8 +45,12 @@ export function validQuery<T extends z.ZodMiniType>(schema: T) {
  * A 404 endpoint_not_found unless `id` is a configured endpoint. The message only echoes
  * input that is a valid id.
  */
-export function unknownEndpoint(c: Context, config: Config, id: string): Response | undefined {
-  if (findEndpoint(config, id)) return undefined
+export function unknownEndpoint(
+  c: Context,
+  endpointIds: readonly string[],
+  id: string,
+): Response | undefined {
+  if (endpointIds.includes(id)) return undefined
   const message = ENDPOINT_ID_PATTERN.test(id) ? `unknown endpoint "${id}"` : 'unknown endpoint'
   return apiError(c, 404, 'endpoint_not_found', message)
 }

@@ -19,24 +19,20 @@ import { CACHE, validQuery } from '../http.ts'
 const READ_CONCURRENCY = 8
 
 /** `GET /api/daily?days=1..90`: the daily uptime of every endpoint, for the 90-day bars. */
-export function dailyRoutes({ config, store, clock }: ApiDeps) {
+export function dailyRoutes({ endpointIds, store, clock }: ApiDeps) {
   return new Hono().get('/api/daily', validQuery(dailyQuerySchema), async (c) => {
     const { days } = c.req.valid('query')
     const today = startOfDay(toEpochSeconds(clock()))
     const first = today - (days - 1) * DAY
 
-    const endpoints = await mapWithConcurrency(
-      config.endpoints,
-      READ_CONCURRENCY,
-      async (endpoint) => {
-        const rollups = await store
-          .dailyRollups(endpoint.id, utcDate(first), utcDate(today), c.req.raw.signal)
-          .catch((error: unknown) => {
-            throw wrapError(`daily rollups of ${endpoint.id}`, error)
-          })
-        return { id: endpoint.id, days: fillDays(first, days, rollups) }
-      },
-    )
+    const endpoints = await mapWithConcurrency(endpointIds, READ_CONCURRENCY, async (id) => {
+      const rollups = await store
+        .dailyRollups(id, utcDate(first), utcDate(today), c.req.raw.signal)
+        .catch((error: unknown) => {
+          throw wrapError(`daily rollups of ${id}`, error)
+        })
+      return { id, days: fillDays(first, days, rollups) }
+    })
     const body: DailyResponse = { endpoints }
     return c.json(body, 200, { 'Cache-Control': CACHE.daily })
   })
