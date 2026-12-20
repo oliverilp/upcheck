@@ -104,7 +104,7 @@ describe('endpoint page', () => {
   it('keeps the header and events when history fails', async () => {
     server.use(
       http.get('/api/history', () =>
-        HttpResponse.json({ error: { code: 'internal', message: 'boom' } }, { status: 500 }),
+        HttpResponse.json({ statusCode: 500, message: 'Internal server error' }, { status: 500 }),
       ),
     )
     renderApp('/endpoints/jellyfin')

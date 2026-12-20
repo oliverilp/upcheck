@@ -18,10 +18,7 @@ type Proxy = (
  */
 export function createApiHandler(createApp: () => Promise<NestFastifyApplication>) {
   let proxy: Promise<Proxy> | undefined
-  return async (
-    event: LambdaFunctionURLEvent,
-    context: Context,
-  ): Promise<APIGatewayProxyStructuredResultV2> => {
+  return async (event: LambdaFunctionURLEvent, context: Context) => {
     proxy ??= createApp().then(
       (app) => awsLambdaFastify(app.getHttpAdapter().getInstance()) as Proxy,
       (error: unknown) => {
@@ -29,17 +26,8 @@ export function createApiHandler(createApp: () => Promise<NestFastifyApplication
         throw error
       },
     )
-    return (await proxy)(withRawQuery(event), context)
+    return (await proxy)(event, context)
   }
-}
-
-/**
- * Hands Fastify the query string as the client sent it, like Go's lambdaurl does, rather than
- * Lambda's parsed queryStringParameters (which join repeated keys with commas).
- */
-function withRawQuery(event: LambdaFunctionURLEvent): LambdaFunctionURLEvent {
-  const query = event.rawQueryString ? `?${event.rawQueryString}` : ''
-  return { ...event, rawPath: `${event.rawPath}${query}`, queryStringParameters: undefined }
 }
 
 export const handler = createApiHandler(createApiApp)

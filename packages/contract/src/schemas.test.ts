@@ -9,13 +9,13 @@ import {
   statusSnapshotSchema,
 } from './index.ts'
 
-// The wire format both backends produce (the same examples as the Go contract tests).
+// The wire format of status.json and the API.
 const examples = {
   status: `{"generatedAt":"2026-12-20T10:30:15Z","overall":"degraded","endpoints":[{"id":"immich","name":"Immich","group":"Media","status":"down","since":"2026-12-20T10:30:15Z","lastCheckedAt":"2026-12-20T10:30:15Z","latencyMs":123,"uptime24h":0.9993}]}`,
   history: `{"endpointId":"immich","range":"24h","resolution":"raw","points":[{"t":"2026-12-20T10:30:15Z","uptime":1,"latencyMs":85},{"t":"2026-12-20T10:30:15Z","uptime":0,"latencyMs":null}]}`,
   daily: `{"endpoints":[{"id":"immich","days":[{"date":"2026-12-19","uptime":null},{"date":"2026-12-20","uptime":0.75}]}]}`,
   incidents: `{"incidents":[{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":null,"durationSec":null,"reason":"Connection refused"},{"endpointId":"immich","startedAt":"2026-12-20T10:30:15Z","endedAt":"2026-12-20T10:35:05Z","durationSec":290,"reason":"HTTP 502 Bad Gateway"}]}`,
-  error: `{"error":{"code":"invalid_parameter","message":"range must be one of 24h, 7d, 30d, 1y"}}`,
+  error: `{"statusCode":404,"message":"unknown endpoint immich"}`,
 }
 
 describe('contract schemas', () => {

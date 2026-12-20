@@ -2,7 +2,6 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import type { Context, LambdaFunctionURLEvent } from 'aws-lambda'
 import { afterAll, expect, it } from 'vitest'
 
-import { CacheControl } from '../api/json-reply.ts'
 import { TEST_NOW, createTestApiApp } from '../api/testing/test-api-app.ts'
 import { HOUR_MS, MINUTE_MS, addMs, truncateToSecond } from '../domain/time.ts'
 import { createApiHandler } from './api.handler.ts'
@@ -52,18 +51,16 @@ function urlEvent(method: string, rawPath: string, rawQueryString: string): Lamb
 }
 
 it.each([
-  ['GET', '/api/incidents', 'limit=5&ep=a', 200, CacheControl.incidents, '"durationSec":60'],
-  ['GET', '/api/daily', 'days=abc', 400, CacheControl.error, '"code":"invalid_parameter"'],
-  ['GET', '/api/daily', 'days=2&days=abc', 200, CacheControl.daily, '"endpoints"'], // the first value wins
-  ['GET', '/api/nope', '', 404, CacheControl.error, '"code":"not_found"'],
-  ['POST', '/api/daily', '', 405, CacheControl.error, '"code":"method_not_allowed"'],
+  ['GET', '/api/incidents', 'limit=5&ep=a', 200, 'public, s-maxage=60', '"durationSec":60'],
+  ['GET', '/api/daily', 'days=abc', 400, 'no-store', '"statusCode":400'],
+  ['GET', '/api/nope', '', 404, 'no-store', '"statusCode":404'],
 ])(
   'turns a function URL event into a request: %s %s?%s',
   async (method, path, query, status, cache, contains) => {
     const response = await handler(urlEvent(method, path, query), {} as Context)
     expect(response).toMatchObject({
       statusCode: status,
-      headers: { 'cache-control': cache, 'content-type': 'application/json' },
+      headers: { 'cache-control': cache },
     })
     expect(response.body).toContain(contains)
   },

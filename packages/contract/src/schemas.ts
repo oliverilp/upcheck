@@ -76,9 +76,8 @@ export const incidentsResponseSchema = z.object({
   incidents: z.array(incidentSchema),
 })
 
+/** The body of an API error: Nest's default error body (it also has an `error` status text). */
 export const apiErrorBodySchema = z.object({
-  error: z.object({
-    code: z.string(),
-    message: z.string(),
-  }),
+  statusCode: z.number(),
+  message: z.string(),
 })

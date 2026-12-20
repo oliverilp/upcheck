@@ -3,24 +3,16 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 
 import { JsonLogger } from '../common/json-logger.ts'
 import { ApiModule } from './api.module.ts'
-import { parseGoQuery } from './go-query-string.ts'
 
 /**
  * Creates the API application on Fastify, initialised but not listening: the local entry point
- * calls listen(), the Lambda handler passes the Fastify instance to @fastify/aws-lambda, and the
- * tests inject requests.
+ * calls listen(), and the Lambda handler passes the Fastify instance to @fastify/aws-lambda.
  */
 export async function createApiApp(): Promise<NestFastifyApplication> {
-  const app = await NestFactory.create<NestFastifyApplication>(ApiModule, apiAdapter(), {
+  const app = await NestFactory.create<NestFastifyApplication>(ApiModule, new FastifyAdapter(), {
     logger: new JsonLogger(),
     abortOnError: false, // throw start-up errors to the caller instead of aborting the process
-    bufferLogs: true,
   })
   await app.init()
   return app
-}
-
-/** Fastify, reading query strings like Go does (see go-query-string.ts). */
-export function apiAdapter(): FastifyAdapter {
-  return new FastifyAdapter({ routerOptions: { querystringParser: parseGoQuery } })
 }

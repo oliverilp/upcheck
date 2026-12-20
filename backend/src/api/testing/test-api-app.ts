@@ -1,4 +1,4 @@
-import type { NestFastifyApplication } from '@nestjs/platform-fastify'
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
 
 import { Clock } from '../../common/clock.ts'
@@ -6,7 +6,6 @@ import { AppConfig, type Endpoint } from '../../config/app-config.ts'
 import { MemoryStore } from '../../store/memory/memory-store.ts'
 import { StoreReader } from '../../store/store-reader.ts'
 import type { Bulk } from '../../store/store.types.ts'
-import { apiAdapter } from '../api-app.ts'
 import { ApiModule } from '../api.module.ts'
 
 /** Mid-hour, so the history windows have a partial last bucket. */
@@ -48,7 +47,7 @@ export async function createTestApiApp(
     .overrideProvider(Clock)
     .useValue({ now: () => TEST_NOW })
     .compile()
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(apiAdapter())
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
   await app.init()
   await app.getHttpAdapter().getInstance().ready()
   return app

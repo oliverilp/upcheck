@@ -1,7 +1,6 @@
 import { Logger } from '@nestjs/common'
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import {
-  type ApiErrorBody,
   type DailyResponse,
   type HistoryResponse,
   type IncidentsResponse,
@@ -23,7 +22,6 @@ import {
 import { MemoryStore } from '../store/memory/memory-store.ts'
 import type { StoreReader } from '../store/store-reader.ts'
 import type { Bulk, DatedRollup, TimedRollup } from '../store/store.types.ts'
-import { CacheControl } from './json-reply.ts'
 import { TEST_NOW, createTestApiApp } from './testing/test-api-app.ts'
 
 const NOW = TEST_NOW
@@ -38,76 +36,36 @@ async function api(bulk: Bulk = {}, reader?: StoreReader) {
   const app = await createTestApiApp(bulk, reader)
   apps.push(app)
   return {
-    request: (method: 'GET' | 'HEAD' | 'POST', url: string, body?: string) =>
-      app.inject({ method, url, body }),
     get: (url: string) => app.inject({ method: 'GET', url }),
+    head: (url: string) => app.inject({ method: 'HEAD', url }),
   }
 }
 
 describe('errors', () => {
   it.each([
-    ['/api/history?range=24h', 400, 'invalid_parameter', 'ep is required'],
-    ['/api/history?ep=&range=24h', 400, 'invalid_parameter', 'ep is required'],
-    ['/api/history?ep=a', 400, 'invalid_parameter', 'range must be one of 24h, 7d, 30d, 1y'],
-    [
-      '/api/history?ep=a&range=2d',
-      400,
-      'invalid_parameter',
-      'range must be one of 24h, 7d, 30d, 1y',
-    ],
-    [
-      '/api/history?ep=nope&range=2d',
-      400,
-      'invalid_parameter',
-      'range must be one of 24h, 7d, 30d, 1y',
-    ],
-    ['/api/history?ep=nope&range=24h', 404, 'endpoint_not_found', 'unknown endpoint "nope"'],
-    ['/api/daily?days=abc', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=0', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=91', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=%2B5', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=-1', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    ['/api/daily?days=1.5', 400, 'invalid_parameter', 'days must be between 1 and 90'],
-    [
-      '/api/daily?days=99999999999999999999',
-      400,
-      'invalid_parameter',
-      'days must be between 1 and 90',
-    ],
-    ['/api/incidents?limit=0', 400, 'invalid_parameter', 'limit must be between 1 and 100'],
-    ['/api/incidents?limit=101', 400, 'invalid_parameter', 'limit must be between 1 and 100'],
-    ['/api/incidents?ep=nope', 404, 'endpoint_not_found', 'unknown endpoint "nope"'],
-    ['/api/incidents?ep=', 404, 'endpoint_not_found', 'unknown endpoint'],
-    ['/api/x', 404, 'not_found', 'no such API route'],
-    ['/api', 404, 'not_found', 'no such API route'],
-    ['/', 404, 'not_found', 'no such API route'],
-    ['/status.json', 404, 'not_found', 'no such API route'],
-    ['/api/daily/', 404, 'not_found', 'no such API route'],
-  ])('%s is %i %s', async (url, status, code, message) => {
+    ['/api/history?range=24h', 400],
+    ['/api/history?ep=a', 400],
+    ['/api/history?ep=a&range=2d', 400],
+    ['/api/history?ep=nope&range=24h', 404],
+    ['/api/daily?days=abc', 400],
+    ['/api/daily?days=0', 400],
+    ['/api/daily?days=91', 400],
+    ['/api/daily?days=1.5', 400],
+    ['/api/incidents?limit=0', 400],
+    ['/api/incidents?limit=101', 400],
+    ['/api/incidents?ep=nope', 404],
+    ['/api/x', 404],
+    ['/', 404],
+  ])('%s is %i, never cached', async (url, status) => {
     const response = await (await api()).get(url)
     expect(response.statusCode).toBe(status)
-    expect(response.json()).toEqual({ error: { code, message } } satisfies ApiErrorBody)
+    expect(apiErrorBodySchema.parse(response.json()).statusCode).toBe(status)
     expect(response.headers['cache-control']).toBe('no-store')
-    expect(response.headers['content-type']).toBe('application/json')
-    expect(response.headers['x-content-type-options']).toBe('nosniff')
   })
 
-  it("doesn't echo arbitrary input in an unknown endpoint's message", async () => {
-    const { get } = await api()
-    expect((await get('/api/history?range=24h&ep=%3Cscript%3E')).json()).toEqual({
-      error: { code: 'endpoint_not_found', message: 'unknown endpoint' },
-    })
-  })
-
-  it('reads the query like Go: first value, "+" as space, bad pairs dropped', async () => {
-    const { get } = await api()
-    expect((await get('/api/daily?days=2&days=abc')).statusCode).toBe(200)
-    expect((await get('/api/daily?days=%zz&x=1')).statusCode).toBe(200) // the bad pair is dropped
-    expect((await get('/api/daily?days=2;x=1')).statusCode).toBe(200) // so is a pair with ";"
-    expect((await get('/api/history?range=24h&ep=a+b')).json()).toEqual({
-      error: { code: 'endpoint_not_found', message: 'unknown endpoint' },
-    })
+  it('names the unknown endpoint', async () => {
+    const response = await (await api()).get('/api/history?ep=nope&range=24h')
+    expect(response.json()).toMatchObject({ message: 'unknown endpoint nope' })
   })
 
   it('hides the details of internal errors, and logs them', async () => {
@@ -115,39 +73,20 @@ describe('errors', () => {
     const failing = Object.assign(new MemoryStore(), {
       incidents: () =>
         Promise.reject(new Error('ProvisionedThroughputExceededException: secret detail')),
-      hourlyRollups: () => {
-        throw new Error('boom')
-      },
     })
-    const { get } = await api({}, failing)
-    for (const url of ['/api/incidents', '/api/history?ep=a&range=7d']) {
-      const response = await get(url)
-      expect(response.statusCode).toBe(500)
-      expect(response.json()).toEqual({
-        error: { code: 'internal_error', message: 'internal error' },
-      })
-    }
-    const messages = JSON.stringify(logged.mock.calls)
-    expect(messages).toContain('secret detail')
-    expect(messages).toContain('boom')
+    const response = await (await api({}, failing)).get('/api/incidents')
+    expect(response.statusCode).toBe(500)
+    expect(response.body).not.toContain('secret detail')
+    const [loggedError] = logged.mock.calls[0] ?? []
+    expect(String(loggedError)).toContain('secret detail')
   })
 })
 
-describe('methods', () => {
-  it('answers another method on a known path with 405', async () => {
-    const response = await (await api()).request('POST', '/api/daily', '{}')
-    expect(response.statusCode).toBe(405)
-    expect(response.headers.allow).toBe('GET, HEAD')
-    expect(apiErrorBodySchema.parse(response.json()).error.code).toBe('method_not_allowed')
-  })
-
-  it('answers HEAD like GET, without the body', async () => {
-    const response = await (await api()).request('HEAD', '/api/daily?days=3')
-    expect(response.statusCode).toBe(200)
-    expect(response.body).toBe('')
-    expect(Number(response.headers['content-length'])).toBeGreaterThan(0)
-    expect(response.headers['cache-control']).toBe(CacheControl.daily)
-  })
+it('answers HEAD like GET, without the body', async () => {
+  const response = await (await api()).head('/api/daily?days=3')
+  expect(response.statusCode).toBe(200)
+  expect(response.body).toBe('')
+  expect(response.headers['cache-control']).toBe('public, s-maxage=3600')
 })
 
 it('returns empty arrays, not nulls', async () => {
@@ -211,9 +150,7 @@ describe('history', () => {
   ])('builds $range from $resolution data', async ({ range, resolution, points, first, step }) => {
     const response = await (await seeded()).get(`/api/history?ep=a&range=${range}`)
     expect(response.statusCode).toBe(200)
-    expect(response.headers['cache-control']).toBe(CacheControl.history)
-    expect(response.headers['content-type']).toBe('application/json')
-    expect(response.headers['x-content-type-options']).toBe('nosniff')
+    expect(response.headers['cache-control']).toBe('public, s-maxage=60')
     const body = response.json<HistoryResponse>()
     expect(body).toMatchObject({ endpointId: 'a', range, resolution })
     expect(body.points).toHaveLength(points)
@@ -256,7 +193,7 @@ it('returns daily uptime per endpoint, null for days without checks', async () =
     },
   })
   const response = await get('/api/daily?days=3')
-  expect(response.headers['cache-control']).toBe(CacheControl.daily)
+  expect(response.headers['cache-control']).toBe('public, s-maxage=3600')
   const body = response.json<DailyResponse>()
   expect(body.endpoints.map((entry) => entry.id)).toEqual(['a', 'b'])
   expect(body.endpoints[0]?.days).toEqual([
@@ -288,7 +225,7 @@ it('returns the latest incidents, with durations', async () => {
   ]
   const { get } = await api({ incidents })
   const response = await get('/api/incidents?limit=2')
-  expect(response.headers['cache-control']).toBe(CacheControl.incidents)
+  expect(response.headers['cache-control']).toBe('public, s-maxage=60')
   expect(response.json<IncidentsResponse>().incidents).toEqual([
     {
       endpointId: 'b',

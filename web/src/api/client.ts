@@ -4,8 +4,8 @@ import { apiErrorBodySchema } from '@upcheck/contract'
 
 /**
  * Every failed request becomes an ApiError:
- * - the contract's own `{"error":{"code","message"}}` body, when there is one;
- * - `http_error` when the error body isn't the contract shape (CDN error pages, for example);
+ * - `http_error` for an error status, with the API's message when the body has one (a CDN error
+ *   page, for example, has none);
  * - `network` (status 0) when the request never completed;
  * - `invalid_response` when a successful response doesn't match its schema.
  */
@@ -56,13 +56,10 @@ export async function getJson<Schema extends z.ZodMiniType>(
 
   if (!response.ok) {
     const parsed = apiErrorBodySchema.safeParse(body)
-    if (parsed.success) {
-      throw new ApiError(response.status, parsed.data.error.code, parsed.data.error.message)
-    }
     throw new ApiError(
       response.status,
       'http_error',
-      `The server answered HTTP ${response.status}.`,
+      parsed.success ? parsed.data.message : `The server answered HTTP ${response.status}.`,
     )
   }
 

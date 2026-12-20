@@ -24,9 +24,7 @@ describe('mock handlers enforce the contract', () => {
   it('return 404 in the error shape for an unknown endpoint id', async () => {
     const res = await get('/api/history?ep=nope&range=24h')
     expect(res.status).toBe(404)
-    expect(res.body).toEqual({
-      error: { code: 'endpoint_not_found', message: 'unknown endpoint "nope"' },
-    })
+    expect(res.body).toEqual({ statusCode: 404, message: 'unknown endpoint nope' })
   })
 
   it.each([
@@ -39,7 +37,7 @@ describe('mock handlers enforce the contract', () => {
   ])('return 400 for invalid parameters: %s', async (path) => {
     const res = await get(path)
     expect(res.status).toBe(400)
-    expect(res.body).toMatchObject({ error: { code: 'invalid_parameter' } })
+    expect(res.body).toMatchObject({ statusCode: 400 })
   })
 
   it('return the right Cache-Control per endpoint', async () => {

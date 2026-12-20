@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import type { HistoryRange, HistoryResponse } from '@upcheck/contract'
 
 import { Clock } from '../../common/clock.ts'
+import { AppConfig } from '../../config/app-config.ts'
 import {
   type Bucket,
   type HistorySpec,
@@ -20,11 +21,15 @@ import { StoreReader } from '../../store/store-reader.ts'
 @Injectable()
 export class HistoryService {
   constructor(
+    private readonly config: AppConfig,
     private readonly store: StoreReader,
     private readonly clock: Clock,
   ) {}
 
   async history(endpointId: string, range: HistoryRange): Promise<HistoryResponse> {
+    if (!this.config.endpoint(endpointId)) {
+      throw new NotFoundException(`unknown endpoint ${endpointId}`)
+    }
     const spec = specFor(range)
     const now = truncateToSecond(this.clock.now())
     const from = rangeStart(spec, now)

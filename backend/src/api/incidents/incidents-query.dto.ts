@@ -1,15 +1,10 @@
 import { createZodDto } from 'nestjs-zod'
 import * as z from 'zod'
 
-import { countParam } from '../count-param.ts'
-
-export const DEFAULT_LIMIT = 20
-export const MAX_LIMIT = 100
-
-/** GET /api/incidents?limit=20&ep=<optional id>. An ep that is present must be known, even empty. */
+/** GET /api/incidents?limit=1..100 (default 20)&ep=<optional id> */
 export class IncidentsQueryDto extends createZodDto(
   z.object({
-    limit: countParam('limit', DEFAULT_LIMIT, MAX_LIMIT),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
     ep: z.string().optional(),
   }),
 ) {}

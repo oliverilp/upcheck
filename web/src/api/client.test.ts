@@ -32,21 +32,14 @@ describe('getJson', () => {
     expect(seen).toBe('?a=1')
   })
 
-  it('turns a contract error body into an ApiError with its code', async () => {
+  it("turns an API error into an ApiError with the API's message", async () => {
     server.use(
       http.get('/api/thing', () =>
-        HttpResponse.json(
-          { error: { code: 'invalid_parameter', message: 'range is wrong' } },
-          { status: 400 },
-        ),
+        HttpResponse.json({ statusCode: 404, message: 'unknown endpoint x' }, { status: 404 }),
       ),
     )
     const error = await failure(getJson('/api/thing', schema))
-    expect(error).toMatchObject({
-      status: 400,
-      code: 'invalid_parameter',
-      message: 'range is wrong',
-    })
+    expect(error).toMatchObject({ status: 404, code: 'http_error', message: 'unknown endpoint x' })
   })
 
   it('reports a non-JSON error page as http_error', async () => {
