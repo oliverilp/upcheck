@@ -1,6 +1,5 @@
+import { apiErrorBodySchema } from '@upcheck/contract'
 import * as z from 'zod/mini'
-
-import { apiErrorBodySchema } from '@/api/schemas'
 
 /**
  * Every failed request becomes an ApiError:

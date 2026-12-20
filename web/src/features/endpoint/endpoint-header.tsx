@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import type { EndpointSummary } from '@upcheck/contract'
 import { ArrowLeftIcon } from 'lucide-react'
 
-import type { EndpointSummary } from '@/api/types'
 import { StatusPill } from '@/components/status/status-pill'
 
 export function EndpointHeader({ id, endpoint }: { id: string; endpoint?: EndpointSummary }) {

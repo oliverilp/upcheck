@@ -4,15 +4,15 @@ import {
   type QueryExecuteOptions,
   type QueryKey,
 } from '@tanstack/react-query'
-
-import { getJson } from '@/api/client'
 import {
   dailyResponseSchema,
+  type HistoryRange,
   historyResponseSchema,
   incidentsResponseSchema,
   statusSnapshotSchema,
-} from '@/api/schemas'
-import type { HistoryRange } from '@/api/types'
+} from '@upcheck/contract'
+
+import { getJson } from '@/api/client'
 
 export const STATUS_POLL_MS = 30_000
 

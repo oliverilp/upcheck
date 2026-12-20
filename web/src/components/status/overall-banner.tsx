@@ -1,4 +1,5 @@
-import type { StatusSnapshot } from '@/api/types'
+import type { StatusSnapshot } from '@upcheck/contract'
+
 import { RelativeTime } from '@/components/common/relative-time'
 import { OVERALL_META } from '@/lib/status'
 import { cn } from '@/lib/utils'

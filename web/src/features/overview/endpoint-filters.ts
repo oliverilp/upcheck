@@ -1,4 +1,5 @@
-import type { EndpointSummary } from '@/api/types'
+import type { EndpointSummary } from '@upcheck/contract'
+
 import type { Filter, Sort } from '@/lib/search'
 import { STATUS_RANK } from '@/lib/status'
 

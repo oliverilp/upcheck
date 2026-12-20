@@ -1,7 +1,7 @@
+import type { ApiErrorBody, HistoryRange } from '@upcheck/contract'
 import { delay } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 
-import type { ApiErrorBody, HistoryRange } from '@/api/types'
 import {
   buildDaily,
   buildHistory,

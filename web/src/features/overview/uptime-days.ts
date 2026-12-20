@@ -1,4 +1,5 @@
-import type { DailyUptime } from '@/api/types'
+import type { DailyUptime } from '@upcheck/contract'
+
 import { formatUptime, formatUtcDay } from '@/lib/format'
 import { periodUptime } from '@/lib/uptime'
 

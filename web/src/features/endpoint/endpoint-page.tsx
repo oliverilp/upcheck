@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import type { DailyResponse, HistoryRange, HistoryResponse } from '@upcheck/contract'
 import { Suspense, type ReactNode } from 'react'
 
 import {
@@ -9,7 +10,6 @@ import {
   incidentsQuery,
   statusQuery,
 } from '@/api/queries'
-import type { DailyResponse, HistoryRange, HistoryResponse } from '@/api/types'
 import { ErrorPanel } from '@/components/common/section-state'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
