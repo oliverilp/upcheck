@@ -14,9 +14,12 @@ endpoints:
   - {id: b, name: B, group: G, url: "https://b.example.com"}
 `)
 
-describe('generateHistory', () => {
+// Generating a year of minute checks takes about a second, more when the integration
+// project shares the CPU: generate it once, and allow for a slow machine.
+const bulk = generateHistory(config, now)
+
+describe('generateHistory', { timeout: 20_000 }, () => {
   it('covers every range consistently', () => {
-    const bulk = generateHistory(config, now)
     const hourlyA = bulk.hourly.get('a') ?? []
     const dailyA = bulk.daily.get('a') ?? []
     expect(bulk.states).toHaveLength(2)
@@ -46,7 +49,7 @@ describe('generateHistory', () => {
   })
 
   it('is deterministic', () => {
-    expect(generateHistory(config, now)).toEqual(generateHistory(config, now))
+    expect(generateHistory(config, now)).toEqual(bulk)
   })
 
   it('seeds each endpoint with FNV-1a', () => {
