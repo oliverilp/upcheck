@@ -124,6 +124,7 @@ export class CheckerService {
         ? [{ endpoint: run.endpoint, transition: run.transition }]
         : [],
     )
+    saved.forEach(({ transition }) => this.logStateChange(transition))
     const alertErrors = await Promise.all(saved.map((change) => this.alert(change, signal)))
 
     return {
@@ -190,10 +191,7 @@ export class CheckerService {
     }
   }
 
-  private async alert(
-    { endpoint, transition }: SavedTransition,
-    signal: AbortSignal,
-  ): Promise<Error | undefined> {
+  private logStateChange(transition: Transition): void {
     this.logger.log('state_change', {
       endpointId: transition.endpointId,
       from: transition.from,
@@ -201,6 +199,12 @@ export class CheckerService {
       at: toRfc3339(transition.at),
       reason: transition.reason,
     })
+  }
+
+  private async alert(
+    { endpoint, transition }: SavedTransition,
+    signal: AbortSignal,
+  ): Promise<Error | undefined> {
     const siteUrl = this.config.site.url
     const pageUrl = siteUrl === '' ? '' : `${siteUrl}/endpoints/${endpoint.id}`
     try {
