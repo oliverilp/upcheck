@@ -58,6 +58,7 @@ async function main(): Promise<void> {
     publisher: createFilePublisher(statusFile),
     notifier,
     clock: () => new Date(),
+    sleep,
     logger,
   }
 

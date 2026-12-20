@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Config } from '../config/index.ts'
 import { incidentDuration, type EndpointState, type Transition } from '../domain/index.ts'
+import { NotifierError, type Notifier } from '../notify/index.ts'
 import { HOUR, MINUTE, toRfc3339 } from '../shared/index.ts'
 import { createMemoryStore, type CheckerStore, type Store } from '../store/index.ts'
 import {
@@ -27,6 +28,7 @@ function harness(
   const publisher = createRecordingPublisher()
   const notifier = createRecordingNotifier()
   const clock = { now: t0 }
+  const waits: number[] = []
   const deps: CheckerDeps = {
     config,
     store,
@@ -34,6 +36,10 @@ function harness(
     publisher,
     notifier,
     clock: () => new Date(clock.now * 1000),
+    sleep: (ms) => {
+      waits.push(ms)
+      return Promise.resolve()
+    },
     logger: createRecordingLogger(),
   }
   const h = {
@@ -41,6 +47,7 @@ function harness(
     publisher,
     notifier,
     clock,
+    waits,
     deps,
     async run(overrides: Partial<CheckerDeps> = {}) {
       const result = await runChecker({ ...deps, ...overrides })
@@ -195,17 +202,83 @@ describe('runChecker', () => {
     expect(h.notifier.alerts).toHaveLength(2)
   })
 
-  it('keeps the state when an alert fails', async () => {
+  it('keeps the state when an alert fails and sends the alert again next run', async () => {
     const h = harness(['a'], { a: ['Connection refused'] })
-    h.notifier.failWith = new Error('telegram: HTTP 401')
+    h.notifier.failWith = new Error('telegram: HTTP 500')
     await h.mustRun()
     const { error } = await h.run()
-    expect(error?.message).toContain('a: alert: telegram: HTTP 401')
+    expect(error?.message).toContain('a: alert: telegram: HTTP 500')
     expect((await h.store.states()).get('a')?.status).toBe('down')
-    // The next run doesn't alert again: the transition happened.
+    expect(await h.store.pendingAlerts()).toHaveLength(1)
+
+    // The next run has no new transition, but still owes the alert.
     h.notifier.failWith = undefined
     expect((await h.mustRun()).transitions).toEqual([])
-    expect(h.notifier.alerts).toHaveLength(1)
+    expect(h.notifier.alerts.map((a) => a.transition.to)).toEqual(['down', 'down'])
+    expect(await h.store.pendingAlerts()).toEqual([])
+    await h.mustRun()
+    expect(h.notifier.alerts).toHaveLength(2)
+  })
+
+  it('paces alerts and waits out a short Retry-After', async () => {
+    const h = harness(['a', 'b'], { a: ['Connection refused'], b: ['Connection refused'] })
+    const answers: (Error | undefined)[] = [
+      undefined,
+      new NotifierError('discord: HTTP 429', { retryAfterMs: 3000 }),
+    ]
+    const sent: string[] = []
+    const notifier: Notifier = {
+      notify(alert) {
+        const failure = answers.shift()
+        if (failure) return Promise.reject(failure)
+        sent.push(alert.endpoint.id)
+        return Promise.resolve()
+      },
+    }
+    await h.run({ notifier })
+    const { error } = await h.run({ notifier })
+    expect(error).toBeUndefined()
+    expect(sent).toEqual(['a', 'b'])
+    expect(h.waits).toEqual([1000, 3000]) // the gap before b, then b's Retry-After
+    expect(await h.store.pendingAlerts()).toEqual([])
+  })
+
+  it('leaves the rest for the next run when the Retry-After is long', async () => {
+    const h = harness(['a', 'b'], { a: ['Connection refused'], b: ['Connection refused'] })
+    const limited = new NotifierError('telegram: HTTP 429', { retryAfterMs: 60_000 })
+    const notifier: Notifier = { notify: () => Promise.reject(limited) }
+    await h.run({ notifier })
+    const { error } = await h.run({ notifier })
+    expect(error?.message).toContain('a: alert: telegram: HTTP 429')
+    expect(error?.message).not.toContain('b: alert')
+    expect(h.waits).toEqual([])
+    expect((await h.store.pendingAlerts()).map((a) => a.endpointId)).toEqual(['a', 'b'])
+
+    await h.mustRun()
+    expect(h.notifier.alerts.map((a) => a.endpoint.id)).toEqual(['a', 'b'])
+  })
+
+  it('stops sending when the run is cancelled', async () => {
+    const h = harness(['a', 'b'], { a: ['Connection refused'], b: ['Connection refused'] })
+    await h.mustRun()
+    const controller = new AbortController()
+    const sleep = (_ms: number, signal?: AbortSignal) => {
+      controller.abort()
+      return Promise.reject(signal?.reason as Error)
+    }
+    await runChecker({ ...h.deps, sleep }, controller.signal)
+    expect(h.notifier.alerts.map((a) => a.endpoint.id)).toEqual(['a'])
+    expect((await h.store.pendingAlerts()).map((a) => a.endpointId)).toEqual(['b'])
+  })
+
+  it('drops an owed alert of an endpoint that left the config', async () => {
+    const h = harness(['a'], { a: ['Connection refused'] })
+    h.notifier.failWith = new Error('telegram: HTTP 500')
+    await h.run()
+    await h.run()
+    const { report } = await runChecker({ ...h.deps, config: testConfig(['b']) })
+    expect(report.retired).toEqual(['a'])
+    expect(await h.store.pendingAlerts()).toEqual([])
   })
 
   it('retires an endpoint that left the config', async () => {

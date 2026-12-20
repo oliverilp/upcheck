@@ -18,7 +18,7 @@ import {
 import { RUN_TIMEOUT_MS, runChecker, type CheckerDeps } from '../checker/index.ts'
 import { createHttpProber } from '../probe/index.ts'
 import { createS3Publisher } from '../publish/index.ts'
-import { joinErrors } from '../shared/index.ts'
+import { joinErrors, sleep } from '../shared/index.ts'
 import { createDynamoStore } from '../store/index.ts'
 
 import { notifierFromSsm } from './notifier-setup.ts'
@@ -49,6 +49,7 @@ const deps: CheckerDeps = {
   }),
   notifier: setup.notifier,
   clock: () => new Date(),
+  sleep,
   logger,
 }
 

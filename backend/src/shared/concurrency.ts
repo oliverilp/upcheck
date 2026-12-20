@@ -47,3 +47,6 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
+
+/** The type of `sleep`: a dependency of the checker, so tests can skip the waiting. */
+export type Sleep = typeof sleep
