@@ -25,10 +25,10 @@ locals {
   # https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html
   # https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html
   # https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-response-headers-policies.html
-  cache_policy_caching_optimized            = "658327ea-f89d-4fab-a63d-7e88639e58f6" # CachingOptimized
-  cache_policy_origin_cache_control_queries = "4cc15a8a-d715-48a4-82b8-cc0b614638fe" # UseOriginCacheControlHeaders-QueryStrings
-  origin_request_policy_all_viewer_no_host  = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # AllViewerExceptHostHeader
-  response_headers_policy_security_headers  = "67f7725c-6f97-4210-82d7-5512b31e9d03" # SecurityHeadersPolicy
+  cache_policy_caching_optimized           = "658327ea-f89d-4fab-a63d-7e88639e58f6" # CachingOptimized
+  cache_policy_caching_disabled            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # CachingDisabled
+  origin_request_policy_all_viewer_no_host = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # AllViewerExceptHostHeader
+  response_headers_policy_security_headers = "67f7725c-6f97-4210-82d7-5512b31e9d03" # SecurityHeadersPolicy
 
   # Errors that cross-variable validation can't express on Terraform < 1.9 / OpenTofu < 1.8.
   # Each is checked by a precondition on the resource it concerns.

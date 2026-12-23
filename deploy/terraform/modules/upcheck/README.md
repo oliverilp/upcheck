@@ -95,9 +95,9 @@ Only the ones for the notifiers listed in `alerting.notifiers` are read.
   have a concurrency quota of 10, and Lambda keeps 10 unreserved, so reserving anything
   fails. Set `checker_reserved_concurrency` and `api_reserved_concurrency` to `null` until
   the quota is raised.
-- **Cache key allowlist.** A CloudFront Function drops every query parameter the API doesn't
-  use, plus cookies and method-override headers. Random query strings can't create new
-  cache entries, so they can't reach the Lambda.
+- **Query allowlist.** A CloudFront Function drops every query parameter the API doesn't
+  use, plus cookies and method-override headers. API answers aren't cached: every request
+  runs the Lambda, up to its concurrency limit.
 - **Provisioned DynamoDB.** A fixed capacity caps the bill. Throttling raises an alarm
   instead of a surprise charge.
 - **WAF.** `waf_enabled` adds a per-IP rate limit on `/api/*`. Outside a flat-rate plan it

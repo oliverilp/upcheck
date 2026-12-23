@@ -1,8 +1,6 @@
-// Viewer request, /api/* (cloudfront-js-2.0). The cache-key guardrail: only the query
-// parameters the API reads reach the cache key and the origin, sorted and single-valued, so
-// junk or reordered query strings can't bypass the cache and reach Lambda. The managed
-// UseOriginCacheControlHeaders-QueryStrings policy also keys on cookies and on the Origin and
-// method-override headers, so those are dropped here as well. The runtime rejects for...of.
+// Viewer request, /api/* (cloudfront-js-2.0). Only the query parameters the API
+// reads reach it, sorted and single-valued, without cookies, Origin or method-override headers.
+// The runtime rejects for...of.
 const ALLOWED = ['days', 'ep', 'limit', 'range'] // sorted
 const DROPPED_HEADERS = ['origin', 'x-http-method-override', 'x-http-method', 'x-method-override']
 

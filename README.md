@@ -37,7 +37,7 @@ flowchart LR
 - The **checker** runs once a minute. It reads `config.yaml` from SSM, probes every
   endpoint, stores the results, publishes `status.json` to S3 and sends alerts.
 - The **API** answers history, daily-uptime and incident queries from DynamoDB. It is
-  reachable only through CloudFront, which caches its answers.
+  reachable only through CloudFront.
 - The **web app** is static files in the same bucket. It reads `status.json` for the
   current state and branding, and the API for history.
 
@@ -103,10 +103,9 @@ A public status page shouldn't be able to run up a bill. The module ships these 
 
 - **Reserved concurrency.** The checker is capped at 1, so runs never overlap. The API is
   capped at 3, so even uncached traffic can't scale it up.
-- **Cache key allowlist.** A CloudFront Function strips every query parameter the API
-  doesn't read, and all cookies. Random query strings get answers from the cache instead of
-  invoking the Lambda. The API sets `s-maxage` on every answer (60 s, or 1 h for daily
-  uptime).
+- **Query allowlist.** A CloudFront Function strips every query parameter the API doesn't
+  read, and all cookies. API answers aren't cached: every request runs the Lambda, up to its
+  concurrency limit.
 - **Provisioned DynamoDB.** A fixed capacity puts a ceiling on the table's cost. Throttling
   sets off an alarm, not an invoice.
 - **Alarms.** These notify an SNS topic, with optional email subscriptions:

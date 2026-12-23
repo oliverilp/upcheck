@@ -134,7 +134,7 @@ resource "aws_cloudfront_function" "spa_rewrite" {
 
 resource "aws_cloudfront_function" "api_request" {
   name    = "${var.name}-api-request"
-  comment = "Keep only ep, range, days and limit in the /api/* cache key"
+  comment = "Keep only ep, range, days and limit in /api/* queries"
   runtime = "cloudfront-js-2.0"
   code    = file("${path.module}/functions/api-request.js")
   publish = true
@@ -185,8 +185,8 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  # The API. TTLs come from its Cache-Control (s-maxage=60, or 3600 for /api/daily; errors
-  # are no-store), and the viewer-request function reduces the cache key to its parameters.
+  # The API, uncached. The managed policies that cache by query string also forward Host, and a
+  # Lambda function URL answers 403 {"Message":null} to any Host but its own.
   ordered_cache_behavior {
     path_pattern               = "/api/*"
     target_origin_id           = "api"
@@ -194,7 +194,7 @@ resource "aws_cloudfront_distribution" "this" {
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = local.cache_policy_origin_cache_control_queries
+    cache_policy_id            = local.cache_policy_caching_disabled
     origin_request_policy_id   = local.origin_request_policy_all_viewer_no_host
     response_headers_policy_id = local.response_headers_policy_security_headers
 
