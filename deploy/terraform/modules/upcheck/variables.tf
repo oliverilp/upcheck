@@ -17,6 +17,12 @@ variable "tags" {
   default     = {}
 }
 
+variable "permissions_boundary_arn" {
+  description = "ARN of an IAM policy to set as the permissions boundary of the module's roles, e.g. when the deploying identity may only manage roles that have one. It must allow what the roles need (checker.tf, api.tf)."
+  type        = string
+  default     = null
+}
+
 # --- Release artifacts -------------------------------------------------------------------------
 
 variable "checker_zip_path" {

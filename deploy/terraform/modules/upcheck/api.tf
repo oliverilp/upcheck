@@ -2,9 +2,10 @@
 # signed by origin access control). It reads the table and nothing else.
 
 resource "aws_iam_role" "api" {
-  name               = local.api_function_name
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
-  tags               = var.tags
+  name                 = local.api_function_name
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
 }
 
 data "aws_iam_policy_document" "api" {

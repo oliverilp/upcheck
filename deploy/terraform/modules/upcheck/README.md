@@ -247,6 +247,7 @@ in the VPC: it only talks to DynamoDB, so it needs no static IP.
 | lambda\_s3\_bucket | S3 bucket (in this region) holding the release zips, as an alternative to the *\_zip\_path variables. | `string` | `null` | no |
 | log\_retention\_days | Retention of the Lambda log groups. | `number` | `7` | no |
 | name | Prefix for every resource name (functions, table, bucket, distribution comment, alarms). Lowercase letters, digits and hyphens, 2-31 characters. | `string` | `"upcheck"` | no |
+| permissions\_boundary\_arn | ARN of an IAM policy to set as the permissions boundary of the module's roles, e.g. when the deploying identity may only manage roles that have one. It must allow what the roles need (checker.tf, api.tf). | `string` | `null` | no |
 | point\_in\_time\_recovery\_enabled | Continuous backups of the table (35 days). The table holds a few MB, so this costs cents. | `bool` | `true` | no |
 | price\_class | CloudFront price class. Ignored with flat\_rate\_plan, which uses PriceClass\_All. | `string` | `"PriceClass_100"` | no |
 | route53\_zone\_id | ID of the public Route 53 hosted zone for domain\_name. The module validates an ACM certificate there and adds alias A/AAAA records. | `string` | `null` | no |

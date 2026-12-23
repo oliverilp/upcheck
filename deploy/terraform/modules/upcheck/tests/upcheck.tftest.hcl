@@ -108,6 +108,10 @@ run "defaults" {
     error_message = "no VPC without static_egress_ip_enabled"
   }
   assert {
+    condition     = aws_iam_role.api.permissions_boundary == null && aws_iam_role.checker.permissions_boundary == null && aws_iam_role.scheduler.permissions_boundary == null
+    error_message = "no permissions boundary by default"
+  }
+  assert {
     condition     = aws_scheduler_schedule.checker.schedule_expression == "rate(1 minute)"
     error_message = "one run a minute by default"
   }
@@ -254,6 +258,20 @@ run "free_plan_is_eligible_and_starts_at_once" {
   assert {
     condition     = alltrue([for rule in aws_wafv2_web_acl.this[0].rule : length(rule.statement[0].rate_based_statement[0].scope_down_statement) == 0])
     error_message = "the FREE plan refuses byte match, so the rate limit can't be scoped to a path"
+  }
+}
+
+run "permissions_boundary_on_every_role" {
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/upcheck-boundary"
+  }
+
+  assert {
+    condition = alltrue([
+      for role in [aws_iam_role.api, aws_iam_role.checker, aws_iam_role.scheduler] :
+      role.permissions_boundary == "arn:aws:iam::123456789012:policy/upcheck-boundary"
+    ])
+    error_message = "permissions_boundary_arn should reach all three roles"
   }
 }
 
