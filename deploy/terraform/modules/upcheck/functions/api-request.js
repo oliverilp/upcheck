@@ -2,14 +2,15 @@
 // parameters the API reads reach the cache key and the origin, sorted and single-valued, so
 // junk or reordered query strings can't bypass the cache and reach Lambda. The managed
 // UseOriginCacheControlHeaders-QueryStrings policy also keys on cookies and on the Origin and
-// method-override headers, so those are dropped here as well.
+// method-override headers, so those are dropped here as well. The runtime rejects for...of.
 const ALLOWED = ['days', 'ep', 'limit', 'range'] // sorted
 const DROPPED_HEADERS = ['origin', 'x-http-method-override', 'x-http-method', 'x-method-override']
 
 function handler(event) {
   const request = event.request
   const kept = {}
-  for (const name of ALLOWED) {
+  for (let i = 0; i < ALLOWED.length; i++) {
+    const name = ALLOWED[i]
     const param = request.querystring[name]
     if (param) {
       kept[name] = { value: param.value } // the first value only
@@ -17,8 +18,8 @@ function handler(event) {
   }
   request.querystring = kept
   request.cookies = {}
-  for (const header of DROPPED_HEADERS) {
-    delete request.headers[header]
+  for (let i = 0; i < DROPPED_HEADERS.length; i++) {
+    delete request.headers[DROPPED_HEADERS[i]]
   }
   return request
 }

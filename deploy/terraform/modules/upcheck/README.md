@@ -107,7 +107,7 @@ Only the ones for the notifiers listed in `alerting.notifiers` are read.
   DDoS protection under a fixed monthly price with no overage charges. It requires a web
   ACL, so it turns WAF on. Check eligibility first: [flat-rate pricing plans][flat-rate].
   `flat_rate_plan_approval_mode` defaults to `MANUAL`, so a paid tier waits for your
-  approval in the console.
+  approval in the console. `FREE` always starts at once.
 
 [flat-rate]: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html
 
@@ -243,7 +243,7 @@ in the VPC: it only talks to DynamoDB, so it needs no static IP.
 | egress\_nat\_instance\_type | Instance type of the NAT instance. Must be arm64 (Graviton) unless egress\_nat\_ami\_id points at an x86 image. | `string` | `"t4g.nano"` | no |
 | egress\_vpc\_cidr | CIDR of the VPC created for the static egress IP. Split into a public and a private half. | `string` | `"10.42.0.0/24"` | no |
 | flat\_rate\_plan | Subscribe the distribution to a CloudFront flat-rate pricing plan: FREE, PRO, BUSINESS or PREMIUM. null stays on pay-as-you-go. A plan needs a web ACL, so it turns WAF on. While subscribed the distribution can't be deleted until the billing cycle ends. | `string` | `null` | no |
-| flat\_rate\_plan\_approval\_mode | MANUAL leaves a paid plan pending until you approve it in the console; IMMEDIATE starts it (and its charges) at once. Changing it replaces the subscription. | `string` | `"MANUAL"` | no |
+| flat\_rate\_plan\_approval\_mode | MANUAL leaves a paid plan pending until you approve it in the console; IMMEDIATE starts it (and its charges) at once. FREE always starts at once. Changing it replaces the subscription. | `string` | `"MANUAL"` | no |
 | lambda\_s3\_bucket | S3 bucket (in this region) holding the release zips, as an alternative to the *\_zip\_path variables. | `string` | `null` | no |
 | log\_retention\_days | Retention of the Lambda log groups. | `number` | `7` | no |
 | name | Prefix for every resource name (functions, table, bucket, distribution comment, alarms). Lowercase letters, digits and hyphens, 2-31 characters. | `string` | `"upcheck"` | no |

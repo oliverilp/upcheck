@@ -237,6 +237,17 @@ run "custom_domain_flat_rate_and_static_ip" {
   }
 }
 
+run "free_plan_starts_at_once" {
+  variables {
+    flat_rate_plan = "FREE"
+  }
+
+  assert {
+    condition     = aws_pricingplanmanager_subscription.this[0].approval_mode == "IMMEDIATE"
+    error_message = "AWS rejects MANUAL approval for the FREE plan"
+  }
+}
+
 run "s3_artifacts_and_external_config" {
   variables {
     checker_zip_path             = null

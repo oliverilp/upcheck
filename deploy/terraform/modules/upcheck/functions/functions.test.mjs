@@ -62,3 +62,10 @@ test('api-request passes days and limit', () => {
   })
   assert.deepEqual(request.querystring, { days: { value: '90' }, limit: { value: '20' } })
 })
+
+test('no for...of: cloudfront-js-2.0 rejects it, Node does not', () => {
+  for (const name of ['spa-rewrite.js', 'api-request.js']) {
+    const code = readFileSync(new URL(name, import.meta.url), 'utf8')
+    assert.doesNotMatch(code, /\bfor\s*\([^;)]*\sof\s/, name)
+  }
+})

@@ -248,7 +248,7 @@ variable "flat_rate_plan" {
 }
 
 variable "flat_rate_plan_approval_mode" {
-  description = "MANUAL leaves a paid plan pending until you approve it in the console; IMMEDIATE starts it (and its charges) at once. Changing it replaces the subscription."
+  description = "MANUAL leaves a paid plan pending until you approve it in the console; IMMEDIATE starts it (and its charges) at once. FREE always starts at once. Changing it replaces the subscription."
   type        = string
   default     = "MANUAL"
 
