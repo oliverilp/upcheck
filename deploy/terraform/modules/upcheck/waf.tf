@@ -7,7 +7,7 @@ resource "aws_wafv2_web_acl" "this" {
   provider = aws.us_east_1
 
   name        = var.name
-  description = "upcheck: per-IP rate limit on /api/*"
+  description = "upcheck: per-IP rate limit on /api/"
   scope       = "CLOUDFRONT"
 
   default_action {

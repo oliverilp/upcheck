@@ -184,6 +184,21 @@ run "custom_domain_flat_rate_and_static_ip" {
     condition     = length(aws_wafv2_web_acl.this) == 1 && aws_cloudfront_distribution.this.web_acl_id == aws_wafv2_web_acl.this[0].arn
     error_message = "a flat-rate plan should turn WAF on"
   }
+  # The mocks accept any text, AWS doesn't: patterns from CreateWebACL and CreateSecurityGroup.
+  assert {
+    condition     = can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", aws_wafv2_web_acl.this[0].description))
+    error_message = "WAF rejects the web ACL description (no * or quotes)"
+  }
+  assert {
+    condition = alltrue([for description in [
+      aws_security_group.checker[0].description,
+      aws_security_group.nat[0].description,
+      aws_vpc_security_group_egress_rule.checker_all[0].description,
+      aws_vpc_security_group_egress_rule.nat_all[0].description,
+      aws_vpc_security_group_ingress_rule.nat_from_checker[0].description,
+    ] : can(regex("^[a-zA-Z0-9 ._:/()#,@\\[\\]+=&;{}!$*-]{1,255}$", description))])
+    error_message = "EC2 rejects a security group description (no quotes)"
+  }
   assert {
     condition     = aws_pricingplanmanager_subscription.this[0].plan_tier == "PRO" && aws_pricingplanmanager_subscription.this[0].approval_mode == "MANUAL"
     error_message = "the plan subscription should default to manual approval"

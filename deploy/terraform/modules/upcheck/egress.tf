@@ -158,7 +158,7 @@ resource "aws_security_group" "nat" {
   count = local.egress ? 1 : 0
 
   name        = "${var.name}-nat"
-  description = "upcheck NAT instance: forwards the checker's traffic"
+  description = "upcheck NAT instance: forwards the checker traffic"
   vpc_id      = aws_vpc.egress[0].id
   tags        = merge(var.tags, { Name = "${var.name}-nat" })
 }
