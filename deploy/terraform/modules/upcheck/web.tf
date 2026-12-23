@@ -145,7 +145,7 @@ resource "aws_cloudfront_distribution" "this" {
   comment             = "upcheck status page (${var.name})"
   is_ipv6_enabled     = true
   http_version        = "http2and3"
-  price_class         = var.price_class
+  price_class         = var.flat_rate_plan == null ? var.price_class : "PriceClass_All" # FREE refuses PriceClass_100
   default_root_object = "index.html"
   aliases             = local.custom_domain ? [var.domain_name] : []
   web_acl_id          = local.waf_enabled ? aws_wafv2_web_acl.this[0].arn : null

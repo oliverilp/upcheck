@@ -100,7 +100,7 @@ Only the ones for the notifiers listed in `alerting.notifiers` are read.
   runs the Lambda, up to its concurrency limit.
 - **Provisioned DynamoDB.** A fixed capacity caps the bill. Throttling raises an alarm
   instead of a surprise charge.
-- **WAF.** `waf_enabled` adds a per-IP rate limit on `/api/*`. Outside a flat-rate plan it
+- **WAF.** `waf_enabled` adds a per-IP rate limit. Outside a flat-rate plan it
   costs about $6/month plus $0.60 per million requests (about $7.30/month per protected
   distribution from February 2027).
 - **Flat-rate plan.** `flat_rate_plan = "FREE"` (or `PRO`, ...) puts CloudFront, WAF and
@@ -248,7 +248,7 @@ in the VPC: it only talks to DynamoDB, so it needs no static IP.
 | log\_retention\_days | Retention of the Lambda log groups. | `number` | `7` | no |
 | name | Prefix for every resource name (functions, table, bucket, distribution comment, alarms). Lowercase letters, digits and hyphens, 2-31 characters. | `string` | `"upcheck"` | no |
 | point\_in\_time\_recovery\_enabled | Continuous backups of the table (35 days). The table holds a few MB, so this costs cents. | `bool` | `true` | no |
-| price\_class | CloudFront price class. | `string` | `"PriceClass_100"` | no |
+| price\_class | CloudFront price class. Ignored with flat\_rate\_plan, which uses PriceClass\_All. | `string` | `"PriceClass_100"` | no |
 | route53\_zone\_id | ID of the public Route 53 hosted zone for domain\_name. The module validates an ACM certificate there and adds alias A/AAAA records. | `string` | `null` | no |
 | secrets\_kms\_key\_arn | ARN of the customer-managed KMS key that encrypts the secret parameters. Leave null for the default aws/ssm key, which needs no extra grant. | `string` | `null` | no |
 | secrets\_parameter\_prefix | Prefix of the notifier secrets: SecureString parameters named `PREFIX` + telegram-bot-token, telegram-chat-id or discord-webhook-url. Create them yourself (aws ssm put-parameter); only names pass through Terraform, never values. Defaults to `/NAME/`. | `string` | `null` | no |
@@ -256,8 +256,8 @@ in the VPC: it only talks to DynamoDB, so it needs no static IP.
 | table\_read\_capacity | Provisioned read capacity of the DynamoDB table. Provisioned capacity caps the cost; the free tier covers 25. | `number` | `5` | no |
 | table\_write\_capacity | Provisioned write capacity of the DynamoDB table. Each endpoint costs about 4 writes per run, so 5 covers the 50-endpoint maximum at one run a minute. | `number` | `5` | no |
 | tags | Tags added to every resource that supports them. | `map(string)` | `{}` | no |
-| waf\_api\_rate\_limit | Requests to /api/* allowed per client IP in any 5-minute window before WAF blocks it. | `number` | `300` | no |
-| waf\_enabled | Attach a WAF web ACL with a per-IP rate limit on /api/*. Off by default: outside a flat-rate plan it costs about $6/month plus $0.60 per million requests (from February 2027, about $7.30/month per protected distribution). Always on with flat\_rate\_plan, which includes it. | `bool` | `false` | no |
+| waf\_api\_rate\_limit | Requests allowed per client IP in any 5-minute window before WAF blocks it. Counts every path, not only /api/*: the Free plan can't filter by path. | `number` | `300` | no |
+| waf\_enabled | Attach a WAF web ACL with a per-IP rate limit. Off by default: outside a flat-rate plan it costs about $6/month plus $0.60 per million requests (from February 2027, about $7.30/month per protected distribution). Always on with flat\_rate\_plan, which includes it. | `bool` | `false` | no |
 | web\_bucket\_force\_destroy | Let terraform destroy delete the site bucket even though it holds objects. | `bool` | `false` | no |
 | web\_dist\_path | Local directory holding the extracted web.tar.gz (index.html, assets/). Every file is uploaded to the site bucket, except status.json. null skips the upload, e.g. when another tool syncs the bucket. | `string` | `null` | no |
 

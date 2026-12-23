@@ -114,7 +114,7 @@ A public status page shouldn't be able to run up a bill. The module ships these 
   - API or table throttling
   - the NAT instance is unhealthy
 - **No retries.** A failed run isn't retried, which would count the same minute twice.
-- **Optional WAF.** It adds a per-IP rate limit on `/api/*`.
+- **Optional WAF.** It adds a per-IP rate limit.
 - **Optional flat-rate plan.** It puts CloudFront and WAF under a fixed monthly price with
   no overage charges. The distribution uses only managed policies and two cache behaviours,
   so it fits even the Free plan's limits. Read the eligibility rules and the destroy caveat

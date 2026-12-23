@@ -237,7 +237,7 @@ run "custom_domain_flat_rate_and_static_ip" {
   }
 }
 
-run "free_plan_starts_at_once" {
+run "free_plan_is_eligible_and_starts_at_once" {
   variables {
     flat_rate_plan = "FREE"
   }
@@ -245,6 +245,15 @@ run "free_plan_starts_at_once" {
   assert {
     condition     = aws_pricingplanmanager_subscription.this[0].approval_mode == "IMMEDIATE"
     error_message = "AWS rejects MANUAL approval for the FREE plan"
+  }
+  # The mocks accept both, AWS answers "not eligible for this subscription tier".
+  assert {
+    condition     = aws_cloudfront_distribution.this.price_class == "PriceClass_All"
+    error_message = "the FREE plan refuses a smaller price class"
+  }
+  assert {
+    condition     = alltrue([for rule in aws_wafv2_web_acl.this[0].rule : length(rule.statement[0].rate_based_statement[0].scope_down_statement) == 0])
+    error_message = "the FREE plan refuses byte match, so the rate limit can't be scoped to a path"
   }
 }
 

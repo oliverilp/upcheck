@@ -189,7 +189,7 @@ variable "deletion_protection_enabled" {
 # --- Web and DNS -------------------------------------------------------------------------------
 
 variable "price_class" {
-  description = "CloudFront price class."
+  description = "CloudFront price class. Ignored with flat_rate_plan, which uses PriceClass_All."
   type        = string
   default     = "PriceClass_100"
 
@@ -220,13 +220,13 @@ variable "route53_zone_id" {
 # --- WAF and pricing plan ----------------------------------------------------------------------
 
 variable "waf_enabled" {
-  description = "Attach a WAF web ACL with a per-IP rate limit on /api/*. Off by default: outside a flat-rate plan it costs about $6/month plus $0.60 per million requests (from February 2027, about $7.30/month per protected distribution). Always on with flat_rate_plan, which includes it."
+  description = "Attach a WAF web ACL with a per-IP rate limit. Off by default: outside a flat-rate plan it costs about $6/month plus $0.60 per million requests (from February 2027, about $7.30/month per protected distribution). Always on with flat_rate_plan, which includes it."
   type        = bool
   default     = false
 }
 
 variable "waf_api_rate_limit" {
-  description = "Requests to /api/* allowed per client IP in any 5-minute window before WAF blocks it."
+  description = "Requests allowed per client IP in any 5-minute window before WAF blocks it. Counts every path, not only /api/*: the Free plan can't filter by path."
   type        = number
   default     = 300
 
